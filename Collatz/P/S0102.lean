@@ -2,27 +2,15 @@ import Collatz.S.S0102
 import Collatz.P.S0018
 import Mathlib.Combinatorics.Pigeonhole
 
-/-! Partial results toward S0102 for the fixed seed 71. The packed block orbit
-gives a square-root surplus of odd terms, sparse checkpoint criteria for the
-full density bound, and a linear-orbit description of short block times.
-Every prefix of length 3 through 1736720 has odd fraction at least 11/20.
-The sharp minimum through length 1302540 is 17/30, attained at length 30.
-In digit coordinates, growth from sparse two-bit seeds tests the checkpoint
-bounds. Other unbounded CL7 orbits can shadow 71 and later fall below 11/20.
-Pairing adjacent dyadic waits sharpens the unconditional surplus both
-uniformly and along an unbounded sequence of prefixes. The short-block
-clock can also be decoded backwards. Raw prefixes that dip below 11/20 occupy
-exponentially small sets of natural seed parameters in successive block groups;
-eventual exclusion of parameter zero is equivalent to the fixed-seed claim.
-Four consecutive waits give a stronger uniform square-root bound. The raw
-surplus can drop by at most five on any interval after time three. An exact
-polynomial cancellation clock reduces the density target to a lowest-bit
-bound at powers of two. Exact prefix doubling fails at every length.
-Three quiet columns rule out a wait sum above three periods plus two.
-A counterexample would force superlinear low-bit collision counts on
-the single orbit, at arbitrarily large dyadic scales. An exact second moment
-makes 71% distinct low-bit words at large doublings sufficient. Failure
-would force many distant earlier copies at over 5% of positions. -/
+/-! Partial results for S0102 at seed 71.
+All prefixes of lengths 3 through 1736720 reach 11/20. The sharp minimum
+through 1302540 is 17/30 at length 30. The short-block clock gives
+unconditional square-root bounds, and the raw surplus can drop at most
+five on any interval after time three. Sparse checkpoint, cancellation,
+and collision criteria suffice for the full bound. In particular 71%
+distinct low words at large doublings suffice. The leading bits form
+an exact periodic clock. Failure would force simultaneous returns at
+both ends of the growing word at more than 5% of positions. -/
 
 namespace Collatz.P.S0102Aux
 
@@ -2123,126 +2111,6 @@ theorem unbounded_low_density_neighbors (N H : ℕ) : ∃ seed k : ℕ,
   have hh := (hi k (by dsimp [k]; omega) le_rfl).2
   exact ⟨seed,k,hne,hm,by dsimp [k]; omega,hp,hu,by dsimp [k] at *; omega⟩
 
-/-! Summing the actual dyadic periods also improves the unconditional
-square-root bound for the fixed seed. -/
-
-private def stageTime : ℕ → ℕ
-  | 0 => 0
-  | e+1 => stageTime e + 2*(2^e)^2
-
-private theorem stageTime_formula (e : ℕ) : 3*stageTime e + 2 = 2*(2^e)^2 := by
-  induction e with
-  | zero => rfl
-  | succ e ih => rw [stageTime, pow_succ' 2 e]; nlinarith
-
-private theorem stage_progress (e i r : ℕ) (hr : r ≤ 2^e)
-    (hi : 2^e-1 ≤ fastCount i) :
-    2^e-1+r ≤ fastCount (i+2*2^e*r) := by
-  have hpos : 0 < (2:ℕ)^e := by positivity
-  induction r with
-  | zero => simpa using hi
-  | succ r ih =>
-    let t := i+2*2^e*r
-    have hprev : 2^e-1+r ≤ fastCount t := ih (by omega)
-    rw [show i+2*2^e*(r+1) = t+2*2^e by dsimp [t]; ring]
-    by_cases h : 2^e-1+(r+1) ≤ fastCount t
-    · exact h.trans (fastCount_mono (Nat.le_add_right ..))
-    · have hwidth : fastCount t + 2 ≤ 2^(e+1) := by rw [pow_succ' 2 e]; omega
-      obtain ⟨j,hj,hf⟩ := fast_within_period ((word_width t).trans_le
-        (Nat.pow_le_pow_right (by decide) hwidth))
-      rw [pow_succ' 2 e] at hj
-      have hh : fastCount (t+j+1) = fastCount (t+j)+1 := by rw [fastCount, ite_eq_left hf]
-      have hleft := fastCount_mono (Nat.le_add_right t j)
-      have hright := fastCount_mono (show t+j+1 ≤ t+2*2^e by omega)
-      omega
-
-private theorem count_at_stage (e : ℕ) : 2^e-1 ≤ fastCount (stageTime e) := by
-  induction e with
-  | zero => decide
-  | succ e ih =>
-    have h := stage_progress e (stageTime e) (2^e) le_rfl ih
-    rw [stageTime, pow_succ' 2 e]
-    have hpos : 0 < (2:ℕ)^e := by positivity
-    rw [show 2*(2^e)^2 = 2*2^e*2^e by ring]
-    omega
-
-private theorem stage_ceiling (q r t : ℕ) (h : 3*t+2 = 2*q^2) :
-    4*(t+2*q*r) ≤ 3*(q+r)^2 := by
-  zify at h ⊢
-  nlinarith [sq_nonneg ((q:ℤ)-3*r)]
-
-/-- The exact dyadic waiting times give a leading constant 3/4 in the
-quadratic time ceiling for reaching a given short-block count. -/
-theorem fastCount_dyadic_quadratic (i : ℕ) : 4*i < 3*(fastCount i+2)^2 := by
-  let m := fastCount i+2
-  let e := Nat.log 2 m
-  let q := (2:ℕ)^e
-  have hlo : q ≤ m := Nat.pow_log_le_self 2 (by dsimp [m]; omega)
-  have hhi : m < 2*q := by
-    simpa only [q, e, pow_succ' 2] using Nat.lt_pow_succ_log_self (by decide : 1 < 2) m
-  have hpos : 0 < q := by dsimp [q]; positivity
-  have hh := stage_progress e (stageTime e) (m-q) (by change m-q ≤ q; omega) (count_at_stage e)
-  change q-1+(m-q) ≤ fastCount (stageTime e+2*q*(m-q)) at hh
-  have htime : i < stageTime e+2*q*(m-q) := by
-    by_contra! h
-    have hmono := fastCount_mono h
-    dsimp only [m] at *
-    omega
-  have hb := stage_ceiling q (m-q) (stageTime e) (stageTime_formula e)
-  rw [show q+(m-q) = m by omega] at hb
-  exact (Nat.mul_lt_mul_of_pos_left htime (by decide : 0 < 4)).trans_le hb
-
-/-- For e = 2*odds + 6 - k, summing the dyadic periods raises the leading
-lower bound for e from sqrt(2k) to sqrt(8k/3). -/
-theorem quadratic_surplus_dyadic {k : ℕ} (hk : 3 ≤ k) :
-    let e := 2*oddCount CL7 71 k+6-k
-    8*k < 3*(e+8)^2+80 := by
-  obtain ⟨i,hi,hj⟩ := locate_block hk
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
-  have ho := odd_identity i
-  have hlen := step_length (blockState i)
-  rw [blockTime] at hj
-  have hc := count_add 71 (blockTime i) (k-blockTime i)
-  rw [show blockTime i+(k-blockTime i) = k by omega] at hc
-  let e := 2*oddCount CL7 71 k+6-k
-  change 8*k < 3*(e+8)^2+80
-  have he : 4*(fastCount i+2) ≤ e+8 := by dsimp [e]; omega
-  have htime : 8*k ≤ 64*i+80 := by omega
-  have hquad := fastCount_dyadic_quadratic i
-  calc
-    8*k ≤ 64*i+80 := htime
-    _ < 48*(fastCount i+2)^2+80 := by omega
-    _ = 3*(4*(fastCount i+2))^2+80 := by ring
-    _ ≤ 3*(e+8)^2+80 := by gcongr
-
-/-- At the ends of whole dyadic stages, arbitrarily late prefixes have an
-even stronger lower bound for the excess of odd over even entries. -/
-theorem surplus_at_arbitrarily_late_stages (H : ℕ) : ∃ k ≥ H,
-    3*k+7 ≤ (2*oddCount CL7 71 k+3-k)^2 := by
-  have hg (e : ℕ) : e ≤ stageTime e := by
-    induction e with
-    | zero => rfl
-    | succ e ih =>
-      rw [stageTime]
-      have hp : 0 < ((2:ℕ)^e)^2 := by positivity
-      omega
-  let i := stageTime H
-  let q := (2:ℕ)^H
-  have hi : 3*i+2 = 2*q^2 := stageTime_formula H
-  have hf : q-1 ≤ fastCount i := count_at_stage H
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
-  have ho := odd_identity i
-  have hc : fastCount i ≤ i := by simpa [fastCount] using fastCount_lipschitz 0 i
-  have hl : H ≤ i := hg H
-  refine ⟨blockTime i,by omega,?_⟩
-  have he : 4*q ≤ 2*oddCount CL7 71 (blockTime i)+3-blockTime i := by omega
-  calc
-    3*blockTime i+7 ≤ 16*q^2 := by omega
-    _ = (4*q)^2 := by ring
-    _ ≤ _ := Nat.pow_le_pow_left he 2
-
 /-! The clock of successive short blocks can be constructed from the
 initial word 3 using only returns of the linear map. -/
 
@@ -2636,53 +2504,6 @@ theorem deep_mark_iff (r : ℕ) (w : MarkedWord) :
     have hp := u.property
     have hx : u = hitWord 0 := Subtype.ext (show u.val = 3 by omega)
     rw [hx,← ho]
-
-private theorem two_hit_times (e r : ℕ) (he : 2 ≤ e) (hr : r+4 ≤ 2^e) :
-    hitTime (r+2)+2 ≤ hitTime r+2*2^e := by
-  have hw (j : ℕ) (hj : j+3 ≤ 2^e) : 2*(hitWord j).val+1 < 2^(2^e) := by
-    have h := ((deep_mark_iff j _).mp rfl).1
-    apply lt_of_lt_of_le _ (Nat.pow_le_pow_right (by decide : 0 < 2) hj)
-    rw [show j+3 = (j+2)+1 by omega,pow_succ' 2 (j+2)]
-    omega
-  have hh := adjacent_wait_bound (hitWord r) e he (hw r (by omega)) (hw (r+1) (by omega))
-  change hitTime (r+1)+markGap (nextMark (hitWord r))+2 ≤ _
-  rw [hitTime]
-  omega
-
-private theorem paired_band (e r k : ℕ) (he : 2 ≤ e) (hr : r+2*k+2 ≤ 2^e) :
-    hitTime (r+2*k)+2*k ≤ hitTime r+2*k*2^e := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    have hh := ih (by omega)
-    have hn := two_hit_times e (r+2*k) he (by omega)
-    rw [show r+2*(k+1) = (r+2*k)+2 by omega,
-      show 2*(k+1)*2^e = 2*k*2^e+2*2^e by ring]
-    omega
-
-/-- Summing the adjacent-wait compensation saves q-2 blocks against
-the independent period ceilings by the time rank q-2 is reached. -/
-theorem paired_dyadic_clock (e : ℕ) (he : 1 ≤ e) :
-    let q := (2:ℕ)^e
-    3*hitTime (q-2)+3*q+2 ≤ 2*q^2 := by
-  induction e with
-  | zero => omega
-  | succ e ih =>
-    by_cases hz : e=0
-    · subst e; decide +kernel
-    have hp : 1 ≤ e := by omega
-    let q := (2:ℕ)^e
-    have hq : 2 ≤ q := Nat.pow_le_pow_right (by decide : 0 < 2) hp
-    have hdiv : 2 ∣ q := dvd_pow_self _ (by omega)
-    have hhalf : 2*(q/2)=q := Nat.mul_div_cancel' hdiv
-    have hdouble : 2^(e+1)=2*q := pow_succ' 2 e
-    have hh := paired_band (e+1) (q-2) (q/2) (by omega) (by rw [hdouble]; omega)
-    rw [hhalf,hdouble,show q-2+q=2*q-2 by omega] at hh
-    have hi := ih hp
-    change 3*hitTime (q-2)+3*q+2 ≤ 2*q^2 at hi
-    dsimp only
-    rw [hdouble]
-    nlinarith only [hh,hi]
 
 /-- Recover the elapsed number of blocks from a proposed rank word. A
 missing parent or a root other than 3 rejects the proposed word. -/
@@ -3621,67 +3442,6 @@ theorem family_history_count (m n : ℕ) :
     rfl
   rw [hf,he,count_multiples]
 
-private theorem within_paired_band (e j : ℕ) (he : 1 ≤ e) (hj : j ≤ 2^e) :
-    let q := (2:ℕ)^e
-    hitTime (q-2+j)+j ≤ hitTime (q-2)+2*q*j+1 := by
-  let q := (2:ℕ)^e
-  have hq : 2 ≤ q := Nat.pow_le_pow_right (by decide : 0 < 2) he
-  have hdouble : 2^(e+1)=2*q := pow_succ' 2 e
-  let k := j/2
-  have hk : 2*k ≤ j ∧ j ≤ 2*k+1 := by dsimp [k]; omega
-  change j ≤ q at hj
-  change hitTime (q-2+j)+j ≤ hitTime (q-2)+2*q*j+1
-  have hb := paired_band (e+1) (q-2) k (by omega) (by rw [hdouble]; omega)
-  rw [hdouble] at hb
-  have hp : 2*k*(2*q) = 2*q*(2*k) := Nat.mul_comm ..
-  rw [hp] at hb
-  by_cases h : j=2*k
-  · rw [h]; omega
-  · have ho : j=2*k+1 := by omega
-    let s := q-2+2*k
-    have hw := ((deep_mark_iff s _).mp rfl).1
-    have hv : 2*(hitWord s).val+1 < 2^(s+3) := by
-      rw [show s+3=(s+2)+1 by omega,pow_succ' 2 (s+2)]; omega
-    have hlen : s+3 ≤ 2^(e+1) := by dsimp [s]; rw [hdouble]; omega
-    have hg := gap_le_period (hitWord s) (e+1)
-      (hv.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hlen))
-    rw [hdouble] at hg
-    rw [ho,show q-2+(2*k+1)=s+1 by dsimp [s]; omega,hitTime,Nat.mul_add,Nat.mul_one]
-    change hitTime s + _ + _ ≤ _
-    change hitTime s + _ ≤ _ at hb
-    omega
-
-/-- Pairing adjacent waits saves a term linear in the short count at every
-prefix of the fixed orbit, including prefixes inside dyadic rank bands. -/
-theorem paired_prefix_clock (i : ℕ) :
-    4*(i+fastCount i+2) ≤ 3*(fastCount i+2)^2+1 := by
-  obtain ⟨r,hi,hr⟩ := count_between_hits i
-  rw [hr]
-  let e := Nat.log 2 (r+2)
-  let q := (2:ℕ)^e
-  have hlo : q ≤ r+2 := Nat.pow_log_le_self 2 (by omega)
-  have hhi : r+2 < 2*q := by
-    simpa only [q,e,pow_succ' 2] using Nat.lt_pow_succ_log_self (by decide : 1 < 2) (r+2)
-  have he : 1 ≤ e := by
-    by_contra! hz
-    have : e=0 := by omega
-    rw [show q=1 by dsimp only [q]; rw [this,pow_zero]] at hhi; omega
-  have hq : 2 ≤ q := Nat.pow_le_pow_right (by decide : 0 < 2) he
-  let j := r+2-q
-  have hj : j ≤ q ∧ r+2=q+j := by dsimp only [j]; omega
-  have hbase := paired_dyadic_clock e he
-  change 3*hitTime (q-2)+3*q+2 ≤ 2*q^2 at hbase
-  have hband := within_paired_band e j he hj.1
-  change hitTime (q-2+j)+j ≤ hitTime (q-2)+2*q*j+1 at hband
-  rw [show q-2+j=r by omega] at hband
-  rw [Nat.mul_assoc] at hband
-  have hlin : 3*(i+(r+2)) ≤ 2*q^2+6*(q*j)+1 := by omega
-  have hs : 8*q^2+24*q*j ≤ 9*(q+j)^2 := by
-    zify
-    nlinarith [sq_nonneg ((q:ℤ)-3*j)]
-  rw [← hj.2,Nat.mul_assoc 24] at hs
-  omega
-
 /-- The odd-minus-even surplus of the entire raw prefix is at least four
 times the number of completed short blocks, even inside an unfinished block. -/
 theorem prefix_surplus_ge_four_shorts (i j : ℕ) (hj : j < step3Steps (blockState i)) :
@@ -3692,59 +3452,6 @@ theorem prefix_surplus_ge_four_shorts (i j : ℕ) (hj : j < step3Steps (blockSta
   rw [count_add,odd_identity,reaches_block]
   change j ≤ 1+2*stateOffset (blockState i).1 + 2*oddCount CL7 (lift (blockState i)) j at hp
   omega
-
-/-- A uniform raw-prefix consequence of the paired clock on the orbit from 71. -/
-theorem paired_prefix_surplus {k : ℕ} (hk : 3 ≤ k) :
-    let s := 2*oddCount CL7 71 k-k
-    8*k ≤ 3*(s+4)^2+112 := by
-  obtain ⟨i,hi,hj⟩ := locate_block hk
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
-  have hlen := step_length (blockState i)
-  rw [blockTime] at hj
-  have hc := prefix_surplus_ge_four_shorts i (k-blockTime i) (by omega)
-  rw [show blockTime i+(k-blockTime i) = k by omega] at hc
-  let s := 2*oddCount CL7 71 k-k
-  change 8*k ≤ 3*(s+4)^2+112
-  have hsur : 4*(fastCount i+1) ≤ s+4 := by dsimp [s]; omega
-  have hpair := paired_prefix_clock i
-  have hh : 8*k+96*(fastCount i)+32 ≤ 48*(fastCount i+2)^2 := by omega
-  have hid : 48*(fastCount i+2)^2 = 3*(4*(fastCount i+1))^2+96*(fastCount i)+144 := by ring
-  have hbound := Nat.pow_le_pow_left hsur 2
-  omega
-
-/-- Immediately after the short block at each dyadic rank, arbitrarily late
-prefixes have odd-minus-even surplus at least one plus the square root of 3k+3. -/
-theorem paired_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
-    3*k+3 ≤ (2*oddCount CL7 71 k-k-1)^2 := by
-  let e := H+2
-  let q := (2:ℕ)^e
-  let r := q-2
-  let i := hitTime r
-  let k := blockTime (i+1)
-  have hq : 4 ≤ q := Nat.pow_le_pow_right (by decide : 0 < 2) (show 2 ≤ e by dsimp [e]; omega)
-  have hr : H ≤ r := by
-    have h : e < q := Nat.lt_two_pow_self
-    dsimp only [e] at h
-    dsimp only [r]; omega
-  have hclock := paired_dyadic_clock e (by dsimp [e]; omega)
-  change 3*i+3*q+2 ≤ 2*q^2 at hclock
-  have hm := (prefix_fast_test i).mpr ((hit_exact r).1 ▸ (hitWord r).property)
-  have hh := (fast_test i).mp hm
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount,(hit_exact r).2] at ht
-  have hk : k=blockTime i+4 := by dsimp only [k]; rw [blockTime,hh]
-  have ho := odd_identity (i+1)
-  have hi : r ≤ i := hitTime_strict.id_le r
-  have hqr : r+2=q := by dsimp only [r]; omega
-  refine ⟨k,by omega,?_⟩
-  let d := q-4
-  have hd : q=d+4 := by dsimp only [d]; omega
-  have hs : 4*d+12 ≤ 2*oddCount CL7 71 k-k-1 := by
-    change oddCount CL7 71 k = _ at ho
-    omega
-  have halg : 16*q^2+16=(4*d+12)^2+32*q := by rw [hd]; ring
-  exact (show 3*k+3 ≤ (4*d+12)^2 by omega).trans (Nat.pow_le_pow_left hs 2)
 
 /-! Linear traces and common phases for neighboring rank waits. -/
 
@@ -5708,6 +5415,82 @@ theorem three_period_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
   exact (show 4*k+4293132260 ≤ (4*q)^2 by nlinarith only [hclock,htime]).trans
     (Nat.pow_le_pow_left hs 2)
 
+/-- Earlier clock estimates recovered from the three-period bound. -/
+theorem paired_dyadic_clock (e : ℕ) (he : 1 ≤ e) :
+    let q := (2:ℕ)^e
+    3*hitTime (q-2)+3*q+2 ≤ 2*q^2 := by
+  rcases Nat.eq_or_lt_of_le he with h | h
+  · subst e; decide +kernel
+  have ht := propagate_dyadic_clock 2 10 (by decide) (by
+    change 2*hitTime 2+10≤20; rw [time_two]) e h
+  dsimp only at ht ⊢
+  generalize (2:ℕ)^e=q at ht ⊢
+  zify at ht ⊢
+  nlinarith [sq_nonneg (2*(q:ℤ)-9)]
+
+theorem paired_prefix_clock (i : ℕ) :
+    4*(i+fastCount i+2) ≤ 3*(fastCount i+2)^2+1 := by
+  by_cases h : i<64
+  · exact (show ∀ j : Fin 64, 4*(j.val+fastCount j.val+2) ≤
+      3*(fastCount j.val+2)^2+1 by decide +kernel) ⟨i,h⟩
+  have hf : 10≤fastCount i :=
+    (show 10≤fastCount 64 by decide +kernel).trans (fastCount_mono (not_lt.mp h))
+  nlinarith [three_period_prefix_clock i]
+
+/-- A uniform raw-prefix consequence of the paired clock on the orbit from 71. -/
+theorem paired_prefix_surplus {k : ℕ} (hk : 3 ≤ k) :
+    let s := 2*oddCount CL7 71 k-k
+    8*k ≤ 3*(s+4)^2+112 := by
+  obtain ⟨i,hi,hj⟩ := locate_block hk
+  have ht := time_identity i
+  rw [← fastCount_eq_shortCount] at ht
+  have hlen := step_length (blockState i)
+  rw [blockTime] at hj
+  have hc := prefix_surplus_ge_four_shorts i (k-blockTime i) (by omega)
+  rw [show blockTime i+(k-blockTime i) = k by omega] at hc
+  let s := 2*oddCount CL7 71 k-k
+  change 8*k ≤ 3*(s+4)^2+112
+  have hsur : 4*(fastCount i+1) ≤ s+4 := by dsimp [s]; omega
+  have hpair := paired_prefix_clock i
+  have hh : 8*k+96*(fastCount i)+32 ≤ 48*(fastCount i+2)^2 := by omega
+  have hid : 48*(fastCount i+2)^2 = 3*(4*(fastCount i+1))^2+96*(fastCount i)+144 := by ring
+  have hbound := Nat.pow_le_pow_left hsur 2
+  omega
+
+theorem paired_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
+    3*k+3 ≤ (2*oddCount CL7 71 k-k-1)^2 := by
+  obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
+  refine ⟨k,hk,?_⟩
+  generalize 2*oddCount CL7 71 k-k=z at *
+  have hz : z+3≤z-1+4 := by omega
+  have := Nat.pow_le_pow_left hz 2
+  generalize z-1=y at *
+  zify at h this ⊢
+  nlinarith [sq_nonneg ((y:ℤ)-12)]
+
+theorem fastCount_dyadic_quadratic (i : ℕ) : 4*i < 3*(fastCount i+2)^2 := by
+  have := paired_prefix_clock i
+  omega
+
+theorem quadratic_surplus_dyadic {k : ℕ} (hk : 3 ≤ k) :
+    let e := 2*oddCount CL7 71 k+6-k
+    8*k < 3*(e+8)^2+80 := by
+  have hh := paired_prefix_surplus hk
+  dsimp only at hh ⊢
+  have h : 2*oddCount CL7 71 k-k+4+4 ≤ 2*oddCount CL7 71 k+6-k+8 := by omega
+  have := Nat.pow_le_pow_left h 2
+  generalize 2*oddCount CL7 71 k-k+4=z at *
+  nlinarith only [this,hh,Nat.zero_le z]
+
+theorem surplus_at_arbitrarily_late_stages (H : ℕ) : ∃ k ≥ H,
+    3*k+7 ≤ (2*oddCount CL7 71 k+3-k)^2 := by
+  obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
+  have hp : k ≤ 2*oddCount CL7 71 k := by
+    by_contra! hn
+    rw [Nat.sub_eq_zero_of_le hn.le] at h
+    omega
+  exact ⟨k,hk,by rw [show 2*oddCount CL7 71 k+3-k=2*oddCount CL7 71 k-k+3 by omega]; omega⟩
+
 /-! The earlier bounds follow directly from the stronger three-period
 estimate. Keeping them as corollaries avoids a second clock summation. -/
 
@@ -6625,55 +6408,59 @@ the D most recent positions. -/
 def distantRepeats (w N K D : ℕ) : Finset ℕ :=
   (Finset.range N).filter fun j => K < lowVisits w (j-D) (boundaryAt j % 2^w)
 
-private theorem early_copies (w N K D a : ℕ) (A : Finset ℕ)
-    (ha : A ⊆ Finset.range N) (hd : ∀ j ∈ A, j ∉ distantRepeats w N K D) :
-    (A.filter fun j => boundaryAt j % 2^w = a).card ≤ K+D+1 := by
-  let T := A.filter fun j => boundaryAt j % 2^w = a
-  change T.card ≤ _
-  by_cases ht : T.Nonempty
-  · let b := T.max' ht
-    obtain ⟨hb,he⟩ := Finset.mem_filter.mp (show b ∈ T from Finset.max'_mem T ht)
-    have hc : lowVisits w (b-D) a ≤ K := by
-      by_contra! hn
-      exact hd b hb (Finset.mem_filter.mpr ⟨ha hb,by rwa [he]⟩)
-    have lim : T.card ≤ lowVisits w (b+1) a := by
-      apply Finset.card_le_card
+/-- An ordered class with at most K earlier members outside the most
+recent D positions contains at most K+D+1 members. -/
+private theorem first_entries (A : Finset ℕ) (K D : ℕ)
+    (h : ∀ i ∈ A, (A.filter fun j => j < i-D).card ≤ K) :
+    A.card ≤ K+D+1 := by
+  by_cases ha : A.Nonempty
+  · let b := A.max' ha
+    have hu : A ⊆ (A.filter fun j => j < b-D) ∪ Finset.Icc (b-D) b := by
       intro j hj
-      exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
-        (Nat.lt_succ_of_le (Finset.le_max' T j hj)),(Finset.mem_filter.mp hj).2⟩
-    let f := fun j => if boundaryAt j % 2^w = a then 1 else 0
-    have htail : (∑ j ∈ Finset.range (b+1-(b-D)), f (b-D+j)) ≤ b+1-(b-D) := by
-      apply le_trans (Finset.sum_le_sum (g:=fun _ => (1:ℕ)) (fun j _ => ?_))
-      · simp
-      · dsimp [f]; split <;> omega
-    have eq : lowVisits w (b+1) a = lowVisits w (b-D) a +
-        ∑ j ∈ Finset.range (b+1-(b-D)), f (b-D+j) := by
-      simp only [lowVisits,Finset.card_filter,f]
-      rw [← Finset.sum_range_add,show b-D+(b+1-(b-D))=b+1 by omega]
+      by_cases hl : j < b-D
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hj,hl⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_Icc.mpr ⟨not_lt.mp hl,Finset.le_max' A j hj⟩)
+    have := (Finset.card_le_card hu).trans (Finset.card_union_le ..)
+    rw [Nat.card_Icc] at this
+    have := h b (Finset.max'_mem A ha)
     omega
-  · rw [Finset.not_nonempty_iff_eq_empty.mp ht]; simp
+  · simp [Finset.not_nonempty_iff_eq_empty.mp ha]
 
-/-- In each globally frequent class at most K+D+1 occurrences can fail
-the earlier-copy test. Double-count only those exceptional positions. -/
-theorem distant_exception_bound (w N H K D : ℕ) :
-    H*((crowded w N H) \ (distantRepeats w N K D)).card ≤ N*(K+D+1) := by
-  let A := (crowded w N H) \ (distantRepeats w N K D)
-  have hs : A ⊆ Finset.range N := fun j hj =>
-    (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj).1).1
-  have hd : ∀ j ∈ A, j ∉ distantRepeats w N K D := fun _ hj => (Finset.mem_sdiff.mp hj).2
+private theorem charge_crowd {w N H L : ℕ} {A : Finset ℕ}
+    (ha : A ⊆ crowded w N H)
+    (hl : ∀ a, (A.filter fun j => boundaryAt j % 2^w = a).card ≤ L) :
+    H*A.card ≤ N*L := by
   calc
-    _ = ∑ _j ∈ A, H := by simp [A,mul_comm]
+    _ = ∑ _j ∈ A, H := by simp [mul_comm]
     _ ≤ ∑ j ∈ A, lowVisits w N (boundaryAt j % 2^w) := by
       apply Finset.sum_le_sum
       intro j hj
-      exact (Finset.mem_filter.mp (Finset.mem_sdiff.mp hj).1).2.le
+      exact (Finset.mem_filter.mp (ha hj)).2.le
     _ = ∑ i ∈ Finset.range N, (A.filter fun j => boundaryAt j % 2^w = boundaryAt i % 2^w).card := by
       simp only [lowVisits,Finset.card_filter]
       rw [Finset.sum_comm]
       simp only [eq_comm]
-    _ ≤ ∑ _i ∈ Finset.range N, (K+D+1) := Finset.sum_le_sum fun i _ =>
-      early_copies w N K D _ A hs hd
+    _ ≤ ∑ _i ∈ Finset.range N, L := Finset.sum_le_sum fun i _ => hl _
     _ = _ := by simp
+
+/-- Even after ignoring the last D positions, at most K+D+1 members
+of a frequent class can fail the earlier-copy test. -/
+theorem distant_exception_bound (w N H K D : ℕ) :
+    H*((crowded w N H) \ (distantRepeats w N K D)).card ≤ N*(K+D+1) := by
+  apply charge_crowd Finset.sdiff_subset
+  intro a
+  apply first_entries
+  intro i hi
+  obtain ⟨hi,he⟩ := Finset.mem_filter.mp hi
+  obtain ⟨hh,hn⟩ := Finset.mem_sdiff.mp hi
+  have hl : lowVisits w (i-D) a ≤ K := by
+    by_contra! h
+    exact hn (Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hh).1,by rwa [he]⟩)
+  apply le_trans _ hl
+  apply Finset.card_le_card
+  intro j hj
+  obtain ⟨hj,lt⟩ := Finset.mem_filter.mp hj
+  exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr lt,(Finset.mem_filter.mp hj).2⟩
 
 /-- If S0102 fails, then at arbitrarily large dyadic scales more than
 one in twenty positions have over K matching *earlier* words, each
@@ -6745,5 +6532,206 @@ theorem disjoint_copies_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
       (Finset.mem_filter.mp hj).2.trans (Finset.mem_filter.mp hk').2.symm
     have := Nat.le_of_dvd (by omega : 0<k-j) ((Nat.modEq_iff_dvd' hjk.le).mp hm)
     omega
+
+/-- A finite coloring can encode time intervals, residues or any
+other side information. Discard the first K occurrences of each
+color and word, ignoring the entire prefix before R. -/
+theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ → α)
+    (w N H K R : ℕ) (hf : ∀ i < N, f i ∈ C) (hh : 400*(C.card*(K+R+1)) ≤ H)
+    (hc : N < 19*(crowded w N H).card) :
+    ∃ A ⊆ Finset.range N, N < 20*A.card ∧
+      ∀ i ∈ A, ∃ T : Finset ℕ, K < T.card ∧ ∀ j ∈ T, R≤j ∧ j < i ∧ f j=f i ∧
+        boundaryAt j%2^w = boundaryAt i%2^w := by
+  let S := crowded w N H
+  let past := fun i => (Finset.Ico R i).filter fun j =>
+    f j=f i ∧ boundaryAt j%2^w = boundaryAt i%2^w
+  let A := S.filter fun i => K<(past i).card
+  let B := S \ A
+  have hb : H*B.card ≤ N*(C.card*(K+R+1)) := by
+    apply charge_crowd (show B⊆S from Finset.sdiff_subset)
+    intro a
+    let U := B.filter fun j => boundaryAt j%2^w=a
+    have hm : Set.MapsTo f (↑U) (↑C) := fun j hj =>
+      hf j (Finset.mem_range.mp (Finset.mem_filter.mp
+        (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).1).1)
+    change U.card ≤ _
+    rw [Finset.card_eq_sum_card_fiberwise hm]
+    apply le_trans (Finset.sum_le_sum (g:=fun _ => K+R+1) ?_) (by simp)
+    intro c _
+    apply first_entries _ (K+R) 0
+    intro i hi
+    obtain ⟨hi,hi'⟩ := Finset.mem_filter.mp hi
+    obtain ⟨hi,he⟩ := Finset.mem_filter.mp hi
+    have hsmall : (past i).card ≤ K := by
+      by_contra! hn
+      exact (Finset.mem_sdiff.mp hi).2 (Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp hi).1,hn⟩)
+    let V := (U.filter fun j => f j=c).filter fun j => j < i
+    have sub : V ⊆ Finset.range R ∪ past i := by
+      intro j hj
+      obtain ⟨hj,hl⟩ := Finset.mem_filter.mp hj
+      obtain ⟨hj,hf'⟩ := Finset.mem_filter.mp hj
+      by_cases ht : j<R
+      · exact Finset.mem_union_left _ (Finset.mem_range.mpr ht)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr
+          ⟨Finset.mem_Ico.mpr ⟨by omega,by omega⟩,hf'.trans hi'.symm,
+            (Finset.mem_filter.mp hj).2.trans he.symm⟩)
+    have hs := (Finset.card_le_card sub).trans (Finset.card_union_le ..)
+    rw [Finset.card_range] at hs
+    change V.card ≤ _
+    omega
+  have hl : 400*B.card ≤ N := by
+    by_cases hp : C.card*(K+R+1)=0
+    · have hN : N ≠ 0 := by intro hn; subst N; simp [crowded] at hc
+      have := Finset.card_pos.mpr (show C.Nonempty from ⟨_,hf 0 (by omega)⟩)
+      exact ((Nat.ne_of_gt (Nat.mul_pos this (by omega))) hp).elim
+    apply Nat.le_of_mul_le_mul_left _ (Nat.pos_of_ne_zero hp)
+    calc
+      _ = 400*(C.card*(K+R+1))*B.card := by ring
+      _ ≤ H*B.card := Nat.mul_le_mul_right _ hh
+      _ ≤ _ := hb.trans_eq (Nat.mul_comm ..)
+  have hs : B.card+A.card=S.card := Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
+  change N < 19*S.card at hc
+  refine ⟨A,fun j hj => (Finset.mem_filter.mp (Finset.mem_filter.mp hj).1).1,by omega,?_⟩
+  intro i hi
+  refine ⟨past i,(Finset.mem_filter.mp hi).2,?_⟩
+  intro j hj
+  obtain ⟨hj,he⟩ := Finset.mem_filter.mp hj
+  exact ⟨(Finset.mem_Ico.mp hj).1,(Finset.mem_Ico.mp hj).2,he⟩
+
+/-- Most significant bits of the growing word, aligned at its leading one. -/
+def leading (w i : ℕ) := prefixWord i >>> (fastCount i+2-w)
+
+private theorem leading_width {w i : ℕ} (hw : 0<w) (hi : w≤fastCount i+2) :
+    2^(w-1) ≤ leading w i ∧ leading w i < 2^w := by
+  have hl : 2 ≤ prefixWord i >>> fastCount i := by
+    have hs := prefix_transport 0 i
+    rw [Nat.zero_add,show fastCount 0=0 by rfl,Nat.sub_zero,show prefixWord 0=3 by decide] at hs
+    have h : linear^[i] 3=2 ∨ linear^[i] 3=3 := by
+      clear hi hs
+      induction i with
+      | zero => exact Or.inr rfl
+      | succ i ih =>
+        rw [Function.iterate_succ_apply']
+        rcases ih with h|h <;> rw [h] <;> decide
+    omega
+  rw [Nat.shiftRight_eq_div_pow,Nat.le_div_iff_mul_le (by positivity)] at hl
+  unfold leading
+  rw [Nat.shiftRight_eq_div_pow,Nat.le_div_iff_mul_le (by positivity),
+    Nat.div_lt_iff_lt_mul (by positivity),← pow_add,← pow_add,
+    show w-1+(fastCount i+2-w)=fastCount i+1 by omega,
+    show w+(fastCount i+2-w)=fastCount i+2 by omega,pow_succ' 2 (fastCount i)]
+  exact ⟨hl,Nat.xor_lt_two_pow (word_width i) (Nat.one_lt_two_pow (by omega))⟩
+
+/-- The top w bits carry an exact clock. Its period is the least power
+of two ≥ w, even across insertions at the other end of the word. -/
+theorem leading_eq_iff {w b i j : ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
+    (hj : w≤fastCount j+2) (hji : j ≤ i) :
+    leading w i = leading w j ↔ 2^(b+1) ∣ i-j := by
+  have ht := prefix_transport j (i-j)
+  rw [Nat.add_sub_of_le hji] at ht
+  have he : leading w i = linear^[i-j] (leading w j) := by
+    have := fastCount_mono hji
+    unfold leading
+    rw [show fastCount i+2-w=fastCount i-fastCount j+(fastCount j+2-w) by omega,
+      Nat.shiftRight_add,ht,iterate_shift_right]
+  obtain ⟨hl,hu⟩ := leading_width (by omega) hj
+  have hper : Function.IsPeriodicPt linear (2^(b+1)) (leading w j) :=
+    linear_period (hu.trans_le (Nat.pow_le_pow_right (by decide) h₂))
+  obtain ⟨k,hk,hm⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hper.minimalPeriod_dvd
+  have hk' : k=b+1 := by
+    by_contra! hn
+    have hd : Function.IsPeriodicPt linear (2^b) (leading w j) :=
+      Function.isPeriodicPt_iff_minimalPeriod_dvd.mpr (hm ▸ Nat.pow_dvd_pow 2 (by omega : k≤b))
+    exact (not_lt.mpr ((Nat.pow_le_pow_right (by decide : 0<2)
+      (by omega : 2^b≤w-1)).trans hl)) ((linear_period_iff b _).mp hd)
+  rw [he]
+  change Function.IsPeriodicPt linear (i-j) (leading w j) ↔ _
+  rw [Function.isPeriodicPt_iff_minimalPeriod_dvd,hm,hk']
+
+/-- If there is no short block between two matching low words, the
+time gap cannot be divisible by a power of two covering the other bits. -/
+theorem flat_gap_bound {w b i j : ℕ} (hji : j < i) (hf : fastCount i=fastCount j)
+    (hd : 2^b ∣ i-j) (hw : boundaryAt j%2^w=boundaryAt i%2^w) :
+    w+2^b < fastCount j+2 := by
+  by_contra! hn
+  have hu : prefixWord j >>> w < 2^(2^b) := by
+    rw [Nat.shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (by positivity),← pow_add,add_comm]
+    exact (Nat.xor_lt_two_pow (word_width j) (Nat.one_lt_two_pow (by omega))).trans_le
+      (Nat.pow_le_pow_right (by decide) hn)
+  have ht := prefix_transport j (i-j)
+  rw [Nat.add_sub_of_le hji.le,hf,Nat.sub_self,Nat.shiftRight_zero] at ht
+  obtain ⟨d,hd⟩ := hd
+  have he : prefixWord j >>> w=prefixWord i >>> w := by
+    rw [ht,iterate_shift_right,hd,Function.iterate_mul,Function.iterate_fixed (linear_period hu)]
+  rw [Nat.shiftRight_eq_div_pow,Nat.shiftRight_eq_div_pow] at he
+  have hl : prefixWord j%2^w=prefixWord i%2^w := by
+    simp only [prefixWord,Nat.xor_mod_two_pow,(boundary_low_iff w _ _).mp hw]
+  have hh := Nat.mod_add_div (prefixWord j) (2^w)
+  rw [hl,he,Nat.mod_add_div] at hh
+  unfold prefixWord at hh
+  rw [S0018Aux.xor_comm _ 1,S0018Aux.xor_comm (wordAt j) 1] at hh
+  exact hji.ne (wordAt_injective (xor_cancel_left hh)).symm
+
+/-- Failure forces many returns with a simultaneous match at both ends.
+At N = 2^e and q = 2^⌊e/600⌋, the time gap is below N/q, both clocks
+advance by multiples of q, and every one of the selected positions
+has over q² earlier matches. -/
+theorem aligned_returns_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
+    ∃ e≥E, let q := 2^(e/600)
+           ∃ A ⊆ Finset.range (2^e), 2^e < 20*A.card ∧
+             ∀ i ∈ A, ∃ T : Finset ℕ, q^2 < T.card ∧ ∀ j ∈ T,
+               q^2≤j ∧ j < i ∧ q*(i-j)<2^e ∧ q ∣ i-j ∧ q ∣ fastCount i-fastCount j ∧
+               leading q j=leading q i ∧ boundaryAt j%2^e=boundaryAt i%2^e := by
+  obtain ⟨e,he,hc⟩ := crowded_mass_of_failure h (max E 6600)
+  have he' : 6600≤e := (le_max_right ..).trans he
+  let m := e/600
+  let q := 2^m
+  let L := 2^(e-m)
+  have hm : 11≤m ∧ 6*m≤e/100 ∧ m≤e := by dsimp [m]; omega
+  have hq : 2048≤q := Nat.pow_le_pow_right (by decide : 0<2) hm.1
+  have hp : 0<q := by omega
+  have hl : 0<L := by dsimp [L]; positivity
+  have hn : q*L=2^e := by dsimp [q,L]; rw [← pow_add,Nat.add_sub_of_le hm.2.2]
+  let C := Finset.range q ×ˢ (Finset.range q ×ˢ Finset.range q)
+  let f := fun i => (i/L,i%q,fastCount i%q)
+  have hf : ∀ i<2^e, f i ∈ C := by
+    intro i hi
+    simp only [f,C,Finset.mem_product,Finset.mem_range,Nat.div_lt_iff_lt_mul hl,hn]
+    exact ⟨hi,Nat.mod_lt _ hp,Nat.mod_lt _ hp⟩
+  have hb : 400*(C.card*(q^2+q^2+1)) ≤ 2^(e/100) := by
+    simp only [C,Finset.card_product,Finset.card_range]
+    calc
+      _ ≤ 1200*q^5 := by
+        have ht : q^2+q^2+1≤3*q^2 := by nlinarith
+        nlinarith only [Nat.mul_le_mul_left (q^3) ht]
+      _ ≤ q*q^5 := Nat.mul_le_mul_right _ (by omega)
+      _ = 2^(6*m) := by rw [Nat.mul_comm 6,pow_mul]; dsimp [q]; ring
+      _ ≤ _ := Nat.pow_le_pow_right (by decide) hm.2.1
+  obtain ⟨A,ha,ht,hs⟩ := colored_recurrence C f e (2^e) _ (q^2) (q^2) hf hb hc
+  refine ⟨e,(le_max_left ..).trans he,A,ha,ht,?_⟩
+  intro i hi
+  obtain ⟨T,ht',hu⟩ := hs i hi
+  refine ⟨T,ht',?_⟩
+  intro j hj
+  obtain ⟨hj',hji,heq,hw⟩ := hu j hj
+  simp only [f,Prod.mk.injEq] at heq
+  have hd := (Nat.modEq_iff_dvd' hji.le).mp (show j ≡ i [MOD q] from heq.2.1)
+  have hg := (Nat.modEq_iff_dvd' (fastCount_mono hji.le)).mp
+    (show fastCount j ≡ fastCount i [MOD q] from heq.2.2)
+  have hgap : i-j<L := by
+    have h₁ := Nat.div_add_mod j L
+    rw [heq.1] at h₁
+    have := Nat.div_add_mod i L
+    have := Nat.mod_lt i hl
+    omega
+  have hwidth : q≤fastCount j+2 := by
+    have hh := fastCount_dyadic_quadratic j
+    by_contra! hlt
+    have := Nat.pow_le_pow_left hlt.le 2
+    omega
+  have hpow : 2^(m-1+1)=q := by rw [Nat.sub_add_cancel (by omega : 1≤m)]
+  have hhalf : 2^(m-1)<q := Nat.pow_lt_pow_right (by decide) (by omega : m-1<m)
+  exact ⟨hj',hji,(Nat.mul_lt_mul_of_pos_left hgap hp).trans_eq hn,hd,hg,
+    ((leading_eq_iff hhalf hpow.ge hwidth hji.le).mpr (by rwa [hpow])).symm,hw⟩
 
 end Collatz.P.S0102Aux
