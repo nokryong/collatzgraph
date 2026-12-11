@@ -11,7 +11,11 @@ Pairing adjacent dyadic waits sharpens the unconditional surplus both
 uniformly and along an unbounded sequence of prefixes. The short-block
 clock can also be decoded backwards. Raw prefixes that dip below 11/20 occupy
 exponentially small sets of natural seed parameters in successive block groups;
-eventual exclusion of parameter zero is equivalent to the fixed-seed claim. -/
+eventual exclusion of parameter zero is equivalent to the fixed-seed claim.
+Four consecutive waits give a stronger uniform square-root bound. The raw
+surplus can drop by at most five on any interval after time three. An exact
+polynomial cancellation clock reduces the density target to a lowest-bit
+bound at powers of two. Exact prefix doubling fails at every length. -/
 
 namespace Collatz.P.S0102Aux
 
@@ -1008,6 +1012,10 @@ theorem density_from_accumulated_count {n k : ℕ} (hstart : blockTime n ≤ k)
   rw [show blockTime i + (k-blockTime i) = k by omega] at hc
   omega
 
+private theorem fast_count_8192 : fastCount 8192 = 2749 := by
+  rw [← count_at]
+  set_option maxRecDepth 32768 in decide +kernel
+
 /-- A finite instance on the actual seed. The early raw steps are checked once.
 Nine checkpoints cover the middle; the last count covers the remaining tail. -/
 theorem initial_density {k : ℕ} (hk : 3 ≤ k) (hmax : k ≤ 109900) :
@@ -1023,9 +1031,7 @@ theorem initial_density {k : ℕ} (hk : 3 ≤ k) (hmax : k ≤ 109900) :
     by_contra! h
     have := blockTime_mono (show i+1 ≤ 32 by omega)
     omega
-  have hc₂ : fastCount 8192 = 2749 := by
-    rw [← count_at]
-    set_option maxRecDepth 32768 in decide +kernel
+  have hc₂ := fast_count_8192
   by_cases hend : 8192 ≤ i
   · exact density_from_accumulated_count ((blockTime_mono hend).trans h₁) (by omega)
   let e := Nat.log 2 i
@@ -3784,5 +3790,1166 @@ theorem paired_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
     omega
   have halg : 16*q^2+16=(4*d+12)^2+32*q := by rw [hd]; ring
   exact (show 3*k+3 ≤ (4*d+12)^2 by omega).trans (Nat.pow_le_pow_left hs 2)
+
+/-! Joint waiting times. If four neighboring ranks all spend most of a
+dyadic period waiting, their failed tests overlap on one common interval.
+Two consecutive rows on that interval force two bits of an auxiliary
+linear word to vanish. Every additional row forces two more bits. -/
+
+private theorem linear_iter_xor (t u v : ℕ) :
+    linear^[t] (u ^^^ v) = linear^[t] u ^^^ linear^[t] v := by
+  induction t with
+  | zero => rfl
+  | succ t ih => rw [Function.iterate_succ_apply',ih,linear_xor,
+      Function.iterate_succ_apply',Function.iterate_succ_apply']
+
+/-- Observing two zero bits for n consecutive linear steps determines exactly
+the lowest 2n bits of the original word. -/
+theorem linear_zero_trace_iff (n w : ℕ) :
+    (∀ j < n, (linear^[j] w)%4 = 0) ↔ 2^(2*n) ∣ w := by
+  induction n generalizing w with
+  | zero => simp
+  | succ n ih =>
+    have hs : (∀ j < n+1, (linear^[j] w)%4=0) ↔
+        w%4=0 ∧ ∀ j < n, (linear^[j] (linear w))%4=0 := by
+      constructor
+      · intro h
+        exact ⟨h 0 (by omega),fun j hj => Function.iterate_succ_apply linear j w ▸ h (j+1) (by omega)⟩
+      · rintro ⟨h,k⟩ (_|j) hj
+        · exact h
+        · rw [Function.iterate_succ_apply]; exact k j (by omega)
+    rw [hs,ih,show 2*(n+1)=2+2*n by omega,pow_add]
+    by_cases h : w%4=0
+    · obtain ⟨a,rfl⟩ := Nat.dvd_of_mod_eq_zero h
+      rw [linear_four, pow_two_dvd_map (clMul 7) (clMul_two_mul_right 7) seven_same_parity,
+        show (2:ℕ)^2=4 by decide, Nat.mul_dvd_mul_iff_left (by decide : 0 < 4)]
+      simp
+    · exact iff_of_false (fun hh => h hh.1) (fun hh =>
+        h (Nat.mod_eq_zero_of_dvd ((dvd_mul_right (2^2) _).trans hh)))
+
+private def transverse (w : ℕ) := (w >>> 1) ^^^ (w >>> 3)
+
+private theorem transverse_iter (j w : ℕ) :
+    transverse (linear^[j] w) = linear^[j] (transverse w) := by
+  rw [transverse,transverse,linear_iter_xor,iterate_shift_right,iterate_shift_right]
+
+private def fourQuiet (w : ℕ) : Prop := ∀ d < 4, (w >>> d)%4 ≠ 3
+
+private theorem low_shift_five (w d : ℕ) (hd : d≤3) :
+    ((w%32) >>> d)%4 = (w >>> d)%4 := by
+  interval_cases d <;> simp [Nat.shiftRight_eq_div_pow] <;> omega
+
+private theorem low_linear_five (w : ℕ) : linear (w%32)%8 = linear w%8 := by
+  have hs (d : ℕ) (hd : d≤2) : ((w%32) >>> d)%8 = (w >>> d)%8 := by
+    interval_cases d <;> simp [Nat.shiftRight_eq_div_pow] <;> omega
+  simp only [linear,jump,show (8:ℕ)=2^3 by decide,Nat.xor_mod_two_pow]
+  simp only [Nat.reducePow,Nat.reduceAdd]
+  rw [hs 1 (by decide),hs 2 (by decide),show w%32%8=w%8 by omega]
+
+/-- In a five-bit window free of adjacent ones in two consecutive rows,
+a one in the fourth position forces alternation. Once entered, either
+alternating phase forces the other on the following row. -/
+private theorem four_local (w : ℕ) (ha : fourQuiet w) (hb : fourQuiet (linear w))
+    (entry : (w >>> 3)%2=1 ∨ w%8=2 ∨ w%8=5) : w%32=10 ∨ w%32=21 := by
+  have hcert : ∀ a : Fin 32,
+      (∀ d : Fin 4, (a.val >>> d.val)%4 ≠ 3) →
+      (∀ d : Fin 2, (linear a.val >>> d.val)%4 ≠ 3) →
+      ((a.val >>> 3)%2=1 ∨ a.val%8=2 ∨ a.val%8=5) → a.val=10 ∨ a.val=21 := by
+    decide +kernel
+  apply hcert ⟨w%32,Nat.mod_lt _ (by decide)⟩
+  · intro d; dsimp only; rw [low_shift_five w _ (by have := d.isLt; omega)]; exact ha _ d.isLt
+  · intro d
+    have he := low_linear_five w
+    have h := hb d.val (by have := d.isLt; omega)
+    have hd : d.val=0 ∨ d.val=1 := by have := d.isLt; omega
+    rcases hd with hd|hd <;> simp only [hd,Nat.shiftRight_eq_div_pow,Nat.reducePow] at * <;> omega
+  · dsimp only
+    simp only [Nat.shiftRight_eq_div_pow,Nat.reducePow] at entry ⊢
+    omega
+
+private theorem alternating_next {w : ℕ} (h : w%32=10 ∨ w%32=21) :
+    linear w%8=2 ∨ linear w%8=5 := by
+  rw [← low_linear_five]; rcases h with h|h <;> rw [h] <;> decide
+
+private theorem alternating_transverse {w : ℕ} (h : w%32=10 ∨ w%32=21) :
+    transverse w%4=0 := by
+  unfold transverse
+  rw [show (4:ℕ)=2^2 by decide,Nat.xor_mod_two_pow]
+  simp only [Nat.reducePow]
+  rw [← low_shift_five w 1 (by decide),← low_shift_five w 3 (by decide)]
+  rcases h with h|h <;> rw [h] <;> decide
+
+private theorem rank_period_budget (r j e : ℕ) (hw : r+j+2 ≤ 2^e) :
+    hitTime (r+j) ≤ hitTime r+j*2^e := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    have ha := ((deep_mark_iff (r+j) _).mp rfl).1
+    have hb : 2*(hitWord (r+j)).val+1 < 2^((r+j+2)+1) := by
+      rw [pow_succ']; omega
+    have hg := gap_le_period (hitWord (r+j)) e
+      (hb.trans_le (Nat.pow_le_pow_right (by decide : 0<2) (by omega : r+j+2+1 ≤ 2^e)))
+    have hi := ih (by omega)
+    rw [Nat.add_succ,hitTime,Nat.succ_mul]; omega
+
+private theorem project_hit (k d : ℕ) :
+    (hitWord (k+1+d)).val >>> d =
+    linear^[hitTime (k+1+d)-hitTime k] (2*(hitWord k).val+1) := by
+  let n := k+1+d
+  have hm : hitTime (k+1) ≤ hitTime n := hitTime_strict.monotone (by dsimp only [n]; omega)
+  have ht := prefix_transport (hitTime (k+1)) (hitTime n-hitTime (k+1))
+  rw [show hitTime (k+1)+(hitTime n-hitTime (k+1))=hitTime n by omega,
+    (hit_exact n).1,(hit_exact n).2,(hit_exact (k+1)).1,(hit_exact (k+1)).2,
+    show n-(k+1)=d by dsimp only [n]; omega] at ht
+  change (hitWord n).val >>> d =
+    linear^[hitTime n-hitTime (k+1)] (linear^[markGap (hitWord k)] (2*(hitWord k).val+1)) at ht
+  rw [← Function.iterate_add_apply] at ht
+  have hs : hitTime (k+1)=hitTime k+markGap (hitWord k) := rfl
+  rwa [show hitTime n-hitTime (k+1)+markGap (hitWord k)=hitTime n-hitTime k by omega] at ht
+
+private theorem period_mul_add {v e : ℕ} (hw : v<2^(2^e)) (k m : ℕ) :
+    linear^[k*2^e+m] v = linear^[m] v := by
+  have hh (a : ℕ) : linear^[a*2^e] v=v := by
+    induction a with
+    | zero => simp
+    | succ a ih => rw [Nat.succ_mul,Function.iterate_add_apply,linear_period hw,ih]
+  rw [Nat.add_comm,Function.iterate_add_apply,hh]
+
+private theorem common_failed_phase (r e p d h : ℕ) (hpd : p+d=3) (hw : r+6 ≤ 2^e)
+    (hlen : 3*2^e+h+1 < hitTime (r+4)-hitTime r) :
+    ((linear^[4*2^e+hitTime r-hitTime (r+4)+1+h] (hitWord (r+4)).val) >>> d)%4 ≠ 3 := by
+  let q := (2:ℕ)^e
+  let k := r+p
+  have hstart := rank_period_budget r p e (by omega)
+  have hend := rank_period_budget (k+1) d e (by dsimp only [k]; omega)
+  have hall := rank_period_budget r 4 e (by omega)
+  have hind : k+1+d=r+4 := by dsimp only [k]; omega
+  rw [hind] at hend
+  have hkg : hitTime (k+1) = hitTime k+markGap (hitWord k) := rfl
+  have hs : hitTime k ≤ hitTime (r+4) := hitTime_strict.monotone (by dsimp only [k]; omega)
+  have hpq : p*q+d*q=3*q := by rw [← Nat.add_mul,hpd]
+  have hv := ((deep_mark_iff k _).mp rfl).1
+  have hh : 2*(hitWord k).val+1 < 2^(k+2+1) := by rw [pow_succ']; omega
+  have hper := hh.trans_le (Nat.pow_le_pow_right (by decide : 0<2)
+    (show k+2+1 ≤ 2^e by dsimp only [k]; omega))
+  change hitTime k ≤ hitTime r+p*q at hstart
+  change hitTime (r+4) ≤ hitTime (k+1)+d*q at hend
+  change hitTime (r+4) ≤ hitTime r+4*q at hall
+  change 3*q+h+1 < _ at hlen
+  let phase := hitTime r+p*q-hitTime k+1+h
+  have ph : 0<phase ∧ phase<markGap (hitWord k) := by dsimp only [phase]; omega
+  have proj := project_hit k d
+  rw [hind] at proj
+  rw [iterate_shift_right,proj,← Function.iterate_add_apply]
+  change (linear^[4*q+hitTime r-hitTime (r+4)+1+h+(hitTime (r+4)-hitTime k)] _)%4 ≠ 3
+  rw [show 4*q+hitTime r-hitTime (r+4)+1+h+(hitTime (r+4)-hitTime k) =
+      (d+1)*q+phase by dsimp only [phase]; rw [Nat.succ_mul d q]; omega,
+    period_mul_add hper]
+  exact before_mark ph.1 ph.2
+
+private theorem aligned_projection (r e : ℕ) (hw : r+6 ≤ 2^e) :
+    ((linear^[4*2^e+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val) >>> 3) = linear (2*(hitWord r).val+1) := by
+  have hb := rank_period_budget r 4 e (by omega)
+  have hl := hitTime_strict.monotone (show r ≤ r+4 by omega)
+  have ha := ((deep_mark_iff r _).mp rfl).1
+  have hsmall : 2*(hitWord r).val+1 < 2^((r+2)+1) := by rw [pow_succ']; omega
+  have hp := hsmall.trans_le (Nat.pow_le_pow_right (by decide : 0<2) (show r+2+1 ≤ 2^e by omega))
+  have pr := project_hit r 3
+  rw [iterate_shift_right,pr,← Function.iterate_add_apply,
+    show 4*2^e+hitTime r-hitTime (r+4)+1+(hitTime (r+4)-hitTime r)=4*2^e+1 by omega,
+    period_mul_add hp,Function.iterate_one]
+
+private theorem aligned_entry (r e : ℕ) (hw : r+6 ≤ 2^e) :
+    ((linear^[4*2^e+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val) >>> 3)%2=1 := by
+  rw [aligned_projection r e hw,linear_eq_divs,mod_two_xor,mod_two_xor]
+  have := (hitWord r).property
+  split_ifs <;> omega
+
+private theorem four_overlap (r e : ℕ) (hw : r+6 ≤ 2^e) :
+    let q := (2:ℕ)^e
+    let t := hitTime (r+4)-hitTime r
+    let v := linear^[4*q+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val
+    2^(2*(t-3*q-2)) ∣ transverse v := by
+  let q := (2:ℕ)^e
+  let t := hitTime (r+4)-hitTime r
+  let v := linear^[4*q+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val
+  let n := t-3*q-2
+  have hf (h : ℕ) (hh : h+1 < t-3*q) : fourQuiet (linear^[h] v) := by
+    intro d hd
+    dsimp only [v]; rw [← Function.iterate_add_apply,Nat.add_comm h]
+    exact common_failed_phase r e (3-d) d h (by omega) hw (by dsimp only [t] at hh; omega)
+  have alt (j : ℕ) (hj : j<n) : (linear^[j] v)%32=10 ∨ (linear^[j] v)%32=21 := by
+    induction j with
+    | zero =>
+      apply four_local _ (hf 0 (by dsimp only [n] at hj; omega))
+      · exact hf 1 (by dsimp only [n] at hj; omega)
+      · exact Or.inl (aligned_entry r e hw)
+    | succ j ih =>
+      apply four_local _ (hf (j+1) (by dsimp only [n] at hj; omega))
+      · rw [← Function.iterate_succ_apply' linear (j+1) v]
+        exact hf (j+2) (by dsimp only [n] at hj; omega)
+      · rw [Function.iterate_succ_apply']; exact Or.inr (alternating_next (ih (by omega)))
+  exact (linear_zero_trace_iff n _).mp (by
+    intro j hj; rw [← transverse_iter]; exact alternating_transverse (alt j hj))
+
+/-- Four consecutive waits cannot all approach the common dyadic period.
+The first extended word pins the alternating phase of the shared strip. -/
+theorem four_wait_bound (r e : ℕ) (hw : r+6 ≤ 2^e) :
+    2*(hitTime (r+4)-hitTime r) ≤ 6*2^e+r+8 := by
+  let q := (2:ℕ)^e
+  let t := hitTime (r+4)-hitTime r
+  let v := linear^[4*q+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val
+  let n := t-3*q-2
+  have hz : 2^(2*n) ∣ transverse v := four_overlap r e hw
+  have hvsmall : v < 2^(r+6) := (iterate_width ..).mpr
+    (by simpa [Nat.add_assoc] using ((deep_mark_iff (r+4) _).mp rfl).1)
+  have hvbig : 3 ≤ v := by
+    by_contra! h
+    have hx : v<2^2 := by omega
+    have hy := (iterate_width ..).mp hx
+    change (hitWord (r+4)).val < 4 at hy
+    have ha := next_width (hitWord (r+3)) 1
+    have hprev := (hitWord (r+3)).property
+    change (nextMark (hitWord (r+3))).val < 2^(1+1) at hy
+    have := ha.mp hy
+    omega
+  have hnz : transverse v ≠ 0 := by
+    intro h
+    have he := xor_eq_zero_iff.mp h
+    simp [Nat.shiftRight_eq_div_pow] at he
+    omega
+  have hsmall : transverse v < 2^(r+5) := by
+    apply Nat.xor_lt_two_pow <;> rw [Nat.shiftRight_eq_div_pow] <;>
+      apply (Nat.div_lt_iff_lt_mul (by positivity)).mpr <;>
+      rw [show r+6=(r+5)+1 by omega,pow_succ] at hvsmall <;> omega
+  have he := (Nat.pow_lt_pow_iff_right (by decide : 1<2)).mp
+    ((Nat.le_of_dvd (Nat.pos_of_ne_zero hnz) hz).trans_lt hsmall)
+  change 2*t ≤ 6*q+r+8
+  dsimp only [n] at he; omega
+
+private theorem sum_four_waits (r e k : ℕ) (hw : r+4*k+2 ≤ 2^e) :
+    let q := (2:ℕ)^e
+    16*hitTime (r+4*k) ≤ 16*hitTime r+(12*q+2*r+12)*(4*k)+(4*k)^2 := by
+  let q := (2:ℕ)^e
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    have hi := ih (by omega)
+    have hb := four_wait_bound (r+4*k) e (by omega)
+    dsimp only at hi ⊢
+    rw [show r+4*(k+1)=r+4*k+4 by omega]
+    have hmono := hitTime_strict.monotone (show r+4*k ≤ r+4*k+4 by omega)
+    have hstep : 2*hitTime (r+4*k+4) ≤ 2*hitTime (r+4*k)+6*2^e+(r+4*k)+8 := by omega
+    have halg :
+        (12*2^e+2*r+12)*(4*(k+1))+(4*(k+1))^2 =
+        ((12*2^e+2*r+12)*(4*k)+(4*k)^2)+8*(6*2^e+(r+4*k)+8) := by ring
+    omega
+
+private theorem rank_band_clock (r e j : ℕ) (hw : r+j+2 ≤ 2^e) :
+    let q := (2:ℕ)^e
+    16*hitTime (r+j) ≤ 16*hitTime r+(12*q+2*r+12)*j+j^2+12*q := by
+  let q := (2:ℕ)^e
+  let k := j/4
+  let m := j%4
+  have hm : m≤3 ∧ j=4*k+m := by dsimp [m,k]; omega
+  have hi := sum_four_waits r e k (by omega)
+  have hb := rank_period_budget (r+4*k) m e (by omega)
+  rw [show r+4*k+m=r+j by omega] at hb
+  change hitTime (r+j) ≤ hitTime (r+4*k)+m*q at hb
+  change 16*hitTime (r+4*k) ≤ 16*hitTime r+(12*q+2*r+12)*(4*k)+(4*k)^2 at hi
+  change 16*hitTime (r+j) ≤ 16*hitTime r+(12*q+2*r+12)*j+j^2+12*q
+  have hs := Nat.pow_le_pow_left (show 4*k ≤ j by omega) 2
+  have hm' := Nat.mul_le_mul_right q hm.1
+  have h₁ : 4*(m*q) ≤ 12*q := by omega
+  have h₂ : 12*(m*q) ≤ (12*q+2*r+12)*m := by
+    calc
+      12*(m*q) = (12*q)*m := by ring
+      _ ≤ _ := Nat.mul_le_mul_right m (by omega)
+  rw [hm.2,Nat.mul_add]
+  rw [hm.2] at hs hb
+  omega
+
+/-- At dyadic rank q-2, the leading time coefficient is 9/16. -/
+theorem four_dyadic_clock (e : ℕ) (he : 2 ≤ e) :
+    let q := (2:ℕ)^e
+    16*hitTime (q-2)+96 ≤ 9*q^2+8*q := by
+  induction e with
+  | zero => omega
+  | succ e ih =>
+    by_cases hz : e=1
+    · subst e
+      have t₀ : hitTime 2=5 := by
+        have h₁ : fastCount 5=2 := by rw [← count_at]; decide +kernel
+        have h₂ : (wordAt 5)%4=2 := by decide +kernel
+        obtain ⟨r,hr,hc⟩ := count_between_hits 5
+        rw [h₁] at hc
+        subst r
+        by_contra! h
+        have hf := fastCount_mono (show 6 ≤ hitTime 2 by omega)
+        rw [(hit_exact 2).2,fastCount,ite_eq_left h₂,h₁] at hf
+        omega
+      change 16*hitTime 2+96 ≤ 176
+      omega
+    let q := (2:ℕ)^e
+    have hp : 2 ≤ e := by omega
+    have hq : 4 ≤ q := Nat.pow_le_pow_right (by decide : 0<2) hp
+    have hd : 4 ∣ q := Nat.pow_dvd_pow 2 hp
+    have hdiv := Nat.mul_div_cancel' hd
+    have hdouble : 2^(e+1)=2*q := pow_succ' 2 e
+    have hb := sum_four_waits (q-2) (e+1) (q/4) (by rw [hdiv,hdouble]; omega)
+    dsimp only at hb ⊢
+    rw [hdiv,hdouble,show q-2+q=2*q-2 by omega,
+      show 12*(2*q)+2*(q-2)+12=26*q+8 by omega] at hb
+    have hi := ih hp
+    change 16*hitTime (q-2)+96 ≤ 9*q^2+8*q at hi
+    rw [hdouble]
+    nlinarith only [hi,hb]
+
+/-- Uniformly over block prefixes, the leading time coefficient is 5/8. -/
+theorem four_prefix_clock (i : ℕ) :
+    8*i ≤ 5*(fastCount i+2)^2+16*(fastCount i+2) := by
+  obtain ⟨r,hi,hr⟩ := count_between_hits i
+  rw [hr]
+  let e := Nat.log 2 (r+2)
+  let q := (2:ℕ)^e
+  have hlo : q ≤ r+2 := Nat.pow_log_le_self 2 (by omega)
+  have hhi : r+2 < 2*q := by
+    simpa only [q,e,pow_succ' 2] using Nat.lt_pow_succ_log_self (by decide : 1<2) (r+2)
+  have he : 1 ≤ e := by
+    by_contra! hz
+    have h : e=0 := by omega
+    rw [show q=1 by dsimp only [q]; rw [h,pow_zero]] at hhi; omega
+  have hq : 2 ≤ q := Nat.pow_le_pow_right (by decide : 0<2) he
+  let j := r+2-q
+  have hj : r+2=q+j := by dsimp only [j]; omega
+  have hdouble : 2^(e+1)=2*q := pow_succ' 2 e
+  have hb := rank_band_clock (q-2) (e+1) j (by rw [hdouble]; omega)
+  have hs : 16*hitTime (q-2) ≤ 9*q^2+8*q := by
+    by_cases h : 2 ≤ e
+    · have := four_dyadic_clock e h
+      change 16*hitTime (q-2)+96 ≤ 9*q^2+8*q at this
+      omega
+    · have hq' : q=2 := by dsimp only [q]; rw [show e=1 by omega]; decide
+      rw [hq']; decide +kernel
+  dsimp only at hb
+  rw [hdouble,show q-2+j=r by omega,
+    show 12*(2*q)+2*(q-2)+12=26*q+8 by omega] at hb
+  have hsq : 9*q^2+26*q*j+j^2 ≤ 10*(q+j)^2 := by
+    zify
+    nlinarith [sq_nonneg ((q:ℤ)-3*j)]
+  rw [hj]
+  nlinarith only [hi,hs,hb,hsq,Nat.zero_le j]
+
+/-- For every raw prefix from time three onwards, the excess of odd over
+even entries is at least sqrt(16k/5)-15. -/
+theorem four_prefix_surplus {k : ℕ} (hk : 3 ≤ k) :
+    16*k ≤ 5*(2*oddCount CL7 71 k-k+15)^2 := by
+  obtain ⟨i,hi,hj⟩ := locate_block hk
+  have ht := time_identity i
+  rw [← fastCount_eq_shortCount] at ht
+  have hlen := step_length (blockState i)
+  rw [blockTime] at hj
+  have hc := prefix_surplus_ge_four_shorts i (k-blockTime i) (by omega)
+  rw [show blockTime i+(k-blockTime i)=k by omega] at hc
+  let r := fastCount i
+  have hs : 4*r+15 ≤ 2*oddCount CL7 71 k-k+15 := by dsimp only [r]; omega
+  have hb := four_prefix_clock i
+  change 8*i ≤ 5*(r+2)^2+16*(r+2) at hb
+  have htime : k+4*r ≤ 8*i+10 := by dsimp only [r]; omega
+  exact (show 16*k ≤ 5*(4*r+15)^2 by nlinarith only [hb,htime,Nat.zero_le r]).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hs 2))
+
+/-- The leading square-root coefficient also improves on an unbounded
+sequence of raw prefixes, immediately following dyadic-rank short blocks. -/
+theorem four_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
+    32*k+1056 ≤ 9*(2*oddCount CL7 71 k-k+3)^2 := by
+  let e := H+2
+  let q := (2:ℕ)^e
+  let r := q-2
+  let i := hitTime r
+  let k := blockTime (i+1)
+  have hq : 4 ≤ q := Nat.pow_le_pow_right (by decide : 0<2) (show 2≤e by dsimp [e]; omega)
+  have hr : H ≤ r := by
+    have h : e < q := Nat.lt_two_pow_self
+    dsimp only [e] at h; dsimp only [r]; omega
+  have hclock := four_dyadic_clock e (by dsimp [e]; omega)
+  change 16*i+96 ≤ 9*q^2+8*q at hclock
+  have hh := (fast_test i).mp ((prefix_fast_test i).mpr ((hit_exact r).1 ▸ (hitWord r).property))
+  have ht := time_identity i
+  rw [← fastCount_eq_shortCount,(hit_exact r).2] at ht
+  have hk : k=blockTime i+4 := by dsimp only [k]; rw [blockTime,hh]
+  have ho := odd_identity (i+1)
+  change oddCount CL7 71 k = _ at ho
+  have hi : r ≤ i := hitTime_strict.id_le r
+  have hqr : r+2=q := by dsimp only [r]; omega
+  refine ⟨k,by omega,?_⟩
+  have hs : 4*q ≤ 2*oddCount CL7 71 k-k+3 := by omega
+  have htime : k+4*q=8*i+15 := by omega
+  exact (show 32*k+1056 ≤ 9*(4*q)^2 by nlinarith only [hclock,htime,Nat.zero_le q]).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hs 2))
+
+/-! Finite polynomial certificates for the actual seed. A parity word
+specifies its odd positions. Its polynomial, reduced modulo x^length,
+tests the entire word against 71 in one comparison. -/
+
+/-- Number of odd entries in a proposed word, in chronological order. -/
+def parityWeight : List Bool → ℕ
+  | [] => 0
+  | b::l => parityWeight l + b.toNat
+
+/-- The polynomial sum of x^i P^(number of later odd positions), over
+the prescribed odd positions i, for P=1+x+x². -/
+def parityTaps : List Bool → ℕ
+  | [] => 0
+  | false::l => 2*parityTaps l
+  | true::l => (clMul 7)^[parityWeight l] 1 ^^^ (2*parityTaps l)
+
+def rawWord : ℕ → ℕ → List Bool
+  | 0, _ => []
+  | n+1, v => decide (v%2=1) :: rawWord n (CL7 v)
+
+private theorem rawWord_length (n v : ℕ) : (rawWord n v).length=n := by
+  induction n generalizing v with
+  | zero => rfl
+  | succ n ih => simp [rawWord,ih]
+
+theorem rawWord_weight (n v : ℕ) : parityWeight (rawWord n v)=oddCount CL7 v n := by
+  induction n generalizing v with
+  | zero => rfl
+  | succ n ih =>
+    rw [rawWord,parityWeight,ih,show n+1=1+n by omega,count_add]
+    have hp := Nat.mod_two_eq_zero_or_one v
+    rcases hp with hp|hp <;> simp [hp,oddCount,Nat.add_comm]
+
+private def parityStep (b : Bool) (v : ℕ) := if b then clMul 7 v ^^^ 1 else v
+
+private theorem step_even_iff (b : Bool) (v : ℕ) :
+    2 ∣ parityStep b v ↔ b=decide (v%2=1) := by
+  rw [Nat.dvd_iff_mod_eq_zero]
+  have hp := Nat.mod_two_eq_zero_or_one v
+  cases b <;> rcases hp with h|h <;> simp [parityStep,mod_two_xor,seven_same_parity,h]
+
+private theorem step_halve (v : ℕ) :
+    parityStep (decide (v%2=1)) v / 2 = CL7 v := by
+  rcases Nat.mod_two_eq_zero_or_one v with h|h <;> simp [parityStep,CL7,h,clMul_seven]
+
+private theorem taps_cons (b : Bool) (l : List Bool) (v : ℕ) :
+    (clMul 7)^[parityWeight (b::l)] v ^^^ parityTaps (b::l) =
+    (clMul 7)^[parityWeight l] (parityStep b v) ^^^ (2*parityTaps l) := by
+  cases b
+  · rfl
+  · simp only [parityWeight,Bool.toNat_true,Function.iterate_succ_apply,
+      parityTaps,parityStep,↓reduceIte,seven_iter_xor,S0018Aux.xor_assoc]
+
+private theorem taps_parity (b : Bool) (l : List Bool) (v : ℕ) :
+    2 ∣ ((clMul 7)^[parityWeight (b::l)] v ^^^ parityTaps (b::l)) ↔ b=decide (v%2=1) := by
+  rw [taps_cons,← step_even_iff,Nat.dvd_iff_mod_eq_zero,Nat.dvd_iff_mod_eq_zero,
+    mod_two_xor,seven_iter_parity]
+  have := Nat.mod_two_eq_zero_or_one (parityStep b v)
+  rcases this with h|h <;> simp [h]
+
+/-- A proposed raw word is exactly the parity history from v iff its
+polynomial agrees with P^weight v modulo x^length. -/
+theorem parity_certificate_iff (l : List Bool) (v : ℕ) :
+    l = rawWord l.length v ↔
+    (clMul 7)^[parityWeight l] v % 2^l.length = parityTaps l % 2^l.length := by
+  rw [← low_bits_eq]
+  induction l generalizing v with
+  | nil => simp [rawWord]
+  | cons b l ih =>
+    simp only [List.length_cons,rawWord,List.cons.injEq,pow_succ' 2 l.length]
+    by_cases hb : b=decide (v%2=1)
+    · obtain ⟨a,ha⟩ := (step_even_iff b v).mpr hb
+      have hv : CL7 v=a := by rw [← step_halve,← hb,ha]; omega
+      rw [taps_cons,ha,seven_iter_double,← two_mul_xor,
+        Nat.mul_dvd_mul_iff_left (by decide : 0<2),hv,ih]
+      simp [hb]
+    · refine iff_of_false (fun h => hb h.1) (fun h => hb ((taps_parity b l v).mp ?_))
+      exact (dvd_mul_right 2 _).trans h
+
+private theorem parityWeight_append (a b : List Bool) :
+    parityWeight (a++b) = parityWeight a + parityWeight b := by
+  induction a with
+  | nil => simp [parityWeight]
+  | cons c a ih => simp only [List.cons_append,parityWeight,ih]; omega
+
+/-- Compose two certificates by shifting the second polynomial. -/
+theorem parityTaps_append (a b : List Bool) :
+    parityTaps (a++b) =
+    (clMul 7)^[parityWeight b] (parityTaps a) ^^^ (2^a.length*parityTaps b) := by
+  induction a with
+  | nil =>
+    have hz : ∀ j, (clMul 7)^[j] 0=0 := by
+      intro j; induction j with
+      | zero => rfl
+      | succ j ih => rw [Function.iterate_succ_apply',ih,clMul_zero_right]
+    simp [parityTaps,hz]
+  | cons c a ih =>
+    cases c
+    · simp only [List.cons_append,parityTaps,ih,List.length_cons,pow_succ',
+        seven_iter_double,two_mul_xor,Nat.mul_assoc]
+    · simp only [List.cons_append,parityTaps,ih,List.length_cons,pow_succ',
+        seven_iter_xor,seven_iter_double,two_mul_xor,Nat.mul_assoc,S0018Aux.xor_assoc]
+      rw [parityWeight_append,Nat.add_comm (parityWeight a),Function.iterate_add_apply]
+
+theorem density_iff_no_bad_certificate :
+    Collatz.S.S0102 ↔ ∃ K : ℕ, ∀ l : List Bool, K ≤ l.length →
+      20*parityWeight l < 11*l.length →
+      (clMul 7)^[parityWeight l] 71 % 2^l.length ≠ parityTaps l % 2^l.length := by
+  constructor
+  · rintro ⟨K,hK⟩
+    refine ⟨K,fun l hlen hbad heq => ?_⟩
+    have hw := congrArg parityWeight ((parity_certificate_iff l 71).mpr heq)
+    rw [rawWord_weight] at hw
+    have := hK l.length hlen; omega
+  · rintro ⟨K,hK⟩
+    refine ⟨K,fun k hk => ?_⟩
+    by_contra! h
+    let l := rawWord k 71
+    have hl : l.length=k := rawWord_length k 71
+    apply hK l (by omega) (by rw [hl]; exact (rawWord_weight k 71) ▸ h)
+    apply (parity_certificate_iff l 71).mp; rw [hl]
+
+private theorem upper_phase (s : State) (a j : ℕ) (hj : j < step3Steps (s,a)) :
+    2*stateOffset s+2*oddCount CL7 (lift (s,a)) j ≤ j+4 := by
+  have hj8 : j<8 := by have := step_length (s,a); omega
+  rw [lift_local_count s a j hj8.le]
+  let d : Fin 4 := ⟨a%4,Nat.mod_lt _ (by decide)⟩
+  have hl : step3Steps (s,a) = step3Steps (s,d.val) := by
+    dsimp only [d]; cases s <;> simp [step3Steps,Nat.mod_mod_of_dvd]
+  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val < step3Steps (u,b.val) →
+      2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val ≤ t.val+4 := by
+    cases u <;> revert b <;> decide +kernel
+  exact hc s d ⟨j,hj8⟩ (hl ▸ hj)
+
+private theorem surplus_at_block (i k : ℕ) (hi : blockTime i ≤ k) (hj : k<blockTime (i+1)) :
+    k+4*fastCount i ≤ 2*oddCount CL7 71 k ∧
+    2*oddCount CL7 71 k ≤ k+4*fastCount i+5 := by
+  rw [blockTime] at hj
+  let j := k-blockTime i
+  have hstep : j<step3Steps (blockState i) := by dsimp [j]; omega
+  have htime : blockTime i+j=k := by dsimp [j]; omega
+  have hl := prefix_surplus_ge_four_shorts i j hstep
+  rw [htime] at hl
+  refine ⟨hl,?_⟩
+  have hp := upper_phase (blockState i).1 (blockState i).2 j hstep
+  change 2*stateOffset (blockState i).1+2*oddCount CL7 (lift (blockState i)) j ≤ j+4 at hp
+  have ht := time_identity i
+  rw [← fastCount_eq_shortCount] at ht
+  rw [← htime,count_add,odd_identity,reaches_block]
+  omega
+
+/-- Over any interval beginning after the initial three steps, the number
+of evens exceeds the number of odds by at most five. -/
+theorem raw_surplus_drawdown {j k : ℕ} (hj : 3≤j) (hjk : j≤k) :
+    2*oddCount CL7 71 j+k ≤ 2*oddCount CL7 71 k+j+5 := by
+  obtain ⟨a,ha,hb⟩ := locate_block hj
+  obtain ⟨b,hc,hd⟩ := locate_block (hj.trans hjk)
+  have hle : a ≤ b := by
+    by_contra! h
+    have : blockTime (b+1) ≤ blockTime a := blockTime_mono (Nat.succ_le_of_lt h)
+    omega
+  have := (surplus_at_block a j ha hb).2
+  have := (surplus_at_block b k hc hd).1
+  have := fastCount_mono hle
+  omega
+
+/-- The bound five is attained between prefix lengths 21 and 30. -/
+theorem raw_surplus_drawdown_sharp :
+    2*oddCount CL7 71 21+30 = 2*oddCount CL7 71 30+21+5 := by decide +kernel
+
+/-- A sufficiently short accepted prefix with m odd entries can cover
+all later odd counts up to 3m/2, using the sharp five-entry drawdown. -/
+private theorem cover_by_certificate {l : List Bool} {m k : ℕ}
+    (hm : parityWeight l=m) (hshort : 11*l.length+55 ≤ 19*m)
+    (hcert : (clMul 7)^[m] 71 % 2^l.length = parityTaps l % 2^l.length)
+    (hl : m ≤ oddCount CL7 71 k) (hh : 2*oddCount CL7 71 k ≤ 3*m) :
+    11*k ≤ 20*oddCount CL7 71 k := by
+  have heq := (parity_certificate_iff l 71).mpr (hm ▸ hcert)
+  have ho := congrArg parityWeight heq
+  rw [rawWord_weight,hm] at ho
+  by_cases h : k ≤ l.length
+  · omega
+  have hinit : 3 ≤ l.length := by
+    have hb (j : ℕ) : oddCount CL7 71 j ≤ j := by
+      induction j with
+      | zero => rfl
+      | succ j ih => rw [oddCount]; have := Nat.mod_lt (CL7^[j] 71) (by decide : 0<2); omega
+    have := hb l.length; omega
+  have := raw_surplus_drawdown hinit (by omega : l.length ≤ k)
+  omega
+
+private def seedTaps (v : ℕ) := v ^^^ (2^1*v) ^^^ (2^2*v) ^^^ (2^6*v)
+
+private theorem seedTaps_iter (m : ℕ) :
+    (clMul 7)^[m] 71 = seedTaps ((clMul 7)^[m] 1) := by
+  conv_lhs => rw [show (71:ℕ)=seedTaps 1 by decide]
+  simp only [seedTaps,seven_iter_xor,seven_iter_shift]
+
+private theorem seedTaps_xor (u v : ℕ) :
+    seedTaps (u ^^^ v) = seedTaps u ^^^ seedTaps v := by
+  simp only [seedTaps,pow_mul_xor]
+  ac_rfl
+
+private theorem seedTaps_shift (t : ℕ) : seedTaps (2^t) = 2^t*71 := by
+  conv_rhs => rw [show (71:ℕ)=seedTaps 1 by decide]
+  simp only [seedTaps,pow_mul_xor,Nat.mul_one]
+  ac_rfl
+
+private theorem discard_high {h s a b : ℕ} (hs : h ≤ s) :
+    (a ^^^ (2^s*b))%2^h = a%2^h := by
+  rw [Nat.xor_mod_two_pow, Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 hs).trans
+    (dvd_mul_right ..)),xor_zero]
+
+/-- To prove 55%, it suffices at every sufficiently large scale q=2^e to
+construct two finite parity words. Their target residues have only two and
+four shifted copies of 71, and neither test uses a CL7 iterate. -/
+theorem density_of_sparse_parity_certificates
+    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
+      (∃ l : List Bool, parityWeight l=2*q ∧ 11*l.length+55 ≤ 19*(2*q) ∧
+        parityTaps l % 2^l.length = (71 ^^^ (2^(2*q)*71)) % 2^l.length) ∧
+      (∃ l : List Bool, parityWeight l=3*q ∧ 11*l.length+55 ≤ 19*(3*q) ∧
+        parityTaps l % 2^l.length =
+          (71 ^^^ (2^q*71) ^^^ (2^(3*q)*71) ^^^ (2^(5*q)*71)) % 2^l.length)) :
+    Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  refine ⟨4*2^E+3,fun k hk => ?_⟩
+  let m := oddCount CL7 71 k
+  obtain ⟨i,hi,hj⟩ := locate_block (by omega : 3≤k)
+  have hl := (surplus_at_block i k hi hj).1
+  change k+4*fastCount i ≤ 2*m at hl
+  let e := Nat.log 2 m-1
+  let q := (2:ℕ)^e
+  have hm : 2^(E+1) ≤ m := by rw [pow_succ']; omega
+  have hlog := (Nat.le_log_iff_pow_le (by decide : 1<2) (by omega : m ≠ 0)).mpr hm
+  have he : E ≤ e := by dsimp [e]; omega
+  have eqlog : Nat.log 2 m=e+1 := by dsimp [e]; omega
+  have hp : 2^(e+1)=2*q := pow_succ' 2 e
+  have hlow := Nat.pow_log_le_self 2 (by omega : m≠0)
+  have hhigh := Nat.lt_pow_succ_log_self (by decide : 1<2) m
+  rw [eqlog,hp] at hlow
+  rw [eqlog,pow_succ' 2 (e+1),hp] at hhigh
+  obtain ⟨hw₂,hw₃⟩ := hE e he
+  by_cases hcase : m<3*q
+  · obtain ⟨l,hwt,hlen,hw⟩ := hw₂
+    apply cover_by_certificate hwt hlen _ hlow (by change 2*m≤_; omega)
+    rw [← hp,seven_iter_pow_two,hp,discard_high (by omega : l.length≤2*(2*q))]
+    exact hw.symm
+  · obtain ⟨l,hwt,hlen,hw⟩ := hw₃
+    apply cover_by_certificate hwt hlen _ (by change _≤m; omega) (by change 2*m≤_; omega)
+    rw [seedTaps_iter,seven_iter_three_pow_two]
+    simp only [seedTaps_xor,seedTaps_shift,show seedTaps 1=71 by decide]
+    rw [discard_high (by omega : l.length≤6*q)]
+    exact hw.symm
+
+/-! Cancel the lowest monomial after every multiplication by P. Its
+position records the time of the next odd raw entry exactly. -/
+
+/-- Index of the lowest nonzero bit (zero by convention for the zero word). -/
+def lowIndex (v : ℕ) : ℕ :=
+  if h : v=0 ∨ v%2=1 then 0 else lowIndex (v/2)+1
+termination_by v
+decreasing_by apply Nat.div_lt_self <;> omega
+
+private theorem lowIndex_shift (s v : ℕ) (hv : v ≠ 0) :
+    lowIndex (2^s*v)=s+lowIndex v := by
+  induction s with
+  | zero => simp
+  | succ s ih =>
+    rw [pow_succ',Nat.mul_assoc,lowIndex,
+      dite_eq_right (show ¬(2*(2^s*v)=0 ∨ 2*(2^s*v)%2=1) by
+        have : 0<2^s*v := Nat.mul_pos (by positivity) (Nat.pos_of_ne_zero hv); omega),
+      show 2*(2^s*v)/2=2^s*v by omega,ih]
+    omega
+
+/-- Multiply by 1+x+x² and cancel the single lowest monomial. -/
+def cancelLowest (v : ℕ) := clMul 7 v ^^^ 2^(lowIndex v)
+
+private theorem nonzero_raw (k : ℕ) : CL7^[k] 71 ≠ 0 := by
+  induction k with
+  | zero => decide
+  | succ k ih =>
+    rw [Function.iterate_succ_apply']
+    let v := CL7^[k] 71
+    change CL7 v ≠ 0
+    change v ≠ 0 at ih
+    unfold CL7
+    split <;> rename_i h
+    · omega
+    · rw [← clMul_seven]
+      have hn : clMul 7 v ^^^ 1 ≠ 0 := by
+        intro hz
+        have hm := modP_clMul_seven v
+        rw [xor_eq_zero_iff.mp hz] at hm
+        rw [modP_one] at hm; contradiction
+      have hp := seven_same_parity v
+      have he : (clMul 7 v ^^^ 1)%2=0 := by rw [mod_two_xor]; split_ifs <;> omega
+      omega
+
+/-- At any raw time k the residual polynomial is exactly x^k times the
+current raw state. Even raw steps leave the polynomial unchanged. -/
+theorem cancellation_orbit (k : ℕ) :
+    cancelLowest^[oddCount CL7 71 k] 71 = 2^k*CL7^[k] 71 := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    let v := CL7^[k] 71
+    have hv := nonzero_raw k
+    change cancelLowest^[oddCount CL7 71 k] 71=2^k*v at ih
+    rw [oddCount,Function.iterate_succ_apply' CL7,pow_succ]
+    change cancelLowest^[oddCount CL7 71 k+v%2] 71 = 2^k*2*CL7 v
+    rcases Nat.mod_two_eq_zero_or_one v with he|ho
+    · rw [he,Nat.add_zero,ih,CL7,ite_eq_left he,Nat.mul_assoc,
+        show 2*(v/2)=v by omega]
+    · have hlo : lowIndex v=0 := by rw [lowIndex,dite_eq_left (Or.inr ho)]
+      have hp : (clMul 7 v ^^^ 1)%2=0 := by rw [mod_two_xor,seven_same_parity,ho]; decide
+      rw [ho,Function.iterate_succ_apply',ih,cancelLowest,clMul_pow_two,
+        lowIndex_shift k v hv,hlo,Nat.add_zero,CL7,ite_eq_right (by omega),← clMul_seven,Nat.mul_assoc,
+        show 2*((clMul 7 v ^^^ 1)/2)=clMul 7 v ^^^ 1 by omega,pow_mul_xor,Nat.mul_one]
+
+private theorem odd_rank_exists (m : ℕ) :
+    ∃ k ≥ m, oddCount CL7 71 k=m ∧ (CL7^[k] 71)%2=1 := by
+  let n := 2*m+4
+  obtain ⟨i,hi,hj⟩ := locate_block (show 3≤n by dsimp [n]; omega)
+  have hb := (surplus_at_block i n hi hj).1
+  have hex : ∃ k, m<oddCount CL7 71 (k+1) := ⟨n-1,by
+    have hn : 0<n := by dsimp only [n]; omega
+    rw [show n-1+1=n by omega]
+    have he : n=2*m+4 := rfl
+    omega⟩
+  let k := Nat.find hex
+  have h₁ : m<oddCount CL7 71 k+(CL7^[k] 71)%2 := Nat.find_spec hex
+  have h₂ : oddCount CL7 71 k≤m := by
+    by_cases hz : k=0
+    · rw [hz]; exact Nat.zero_le _
+    · have hh := Nat.find_min hex (show k-1<Nat.find hex by change k-1<k; omega)
+      rwa [show k-1+1=k by omega,not_lt] at hh
+  have h₃ (j : ℕ) : oddCount CL7 71 j≤j := by
+    induction j with
+    | zero => rfl
+    | succ j ih => rw [oddCount]; have := Nat.mod_lt (CL7^[j] 71) (by decide : 0<2); omega
+  have h₄ := h₃ k
+  have := Nat.mod_two_eq_zero_or_one (CL7^[k] 71)
+  exact ⟨k,by omega,by omega,by omega⟩
+
+/-- The index of the lowest remaining bit is the precise location of the
+odd entry with zero-based index m. -/
+theorem lowest_is_odd_time (m : ℕ) :
+    let k := lowIndex (cancelLowest^[m] 71)
+    m≤k ∧ oddCount CL7 71 k=m ∧ (CL7^[k] 71)%2=1 := by
+  obtain ⟨k,hk,ho,hb⟩ := odd_rank_exists m
+  have h := cancellation_orbit k
+  rw [ho] at h
+  have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hb)]
+  dsimp only
+  rw [h,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+  exact ⟨hk,ho,hb⟩
+
+/-- An exact one-polynomial version of the 55% question. The update
+uses only carryless multiplication and cancellation, with no divisions
+of the evolving polynomial and no parity-word quantifiers. -/
+theorem density_iff_lowest_bit :
+    Collatz.S.S0102 ↔ ∃ M : ℕ, ∀ m ≥ M, 11*lowIndex (cancelLowest^[m] 71) ≤ 20*m := by
+  constructor
+  · rintro ⟨K,hK⟩
+    refine ⟨K,fun m hm => ?_⟩
+    obtain ⟨hk,ho,_⟩ := lowest_is_odd_time m
+    simpa only [ho] using hK _ (hm.trans hk)
+  · rintro ⟨M,hM⟩
+    refine ⟨2*M+3,fun k hk => ?_⟩
+    obtain ⟨i,hi,hj⟩ := locate_block (show 3≤k by omega)
+    have h := (surplus_at_block i k hi hj).1
+    have hclock := hM (oddCount CL7 71 k) (by omega)
+    rw [cancellation_orbit,lowIndex_shift k _ (nonzero_raw k)] at hclock
+    omega
+
+private theorem pow_dvd_lowIndex (a v : ℕ) (hv : v ≠ 0) :
+    2^a ∣ v ↔ a ≤ lowIndex v := by
+  induction a generalizing v with
+  | zero => simp
+  | succ a ih =>
+    obtain h|h := Nat.mod_two_eq_zero_or_one v
+    · obtain ⟨u,hu⟩ := Nat.dvd_of_mod_eq_zero h
+      subst v
+      have hu : u ≠ 0 := by omega
+      rw [pow_succ',Nat.mul_dvd_mul_iff_left (by decide : 0<2),
+        show 2*u=2^1*u by rfl,lowIndex_shift 1 u hu]
+      exact (ih u hu).trans (by omega)
+    · rw [lowIndex,dite_eq_left (Or.inr h)]
+      exact iff_of_false (fun hd => by
+        have := Nat.mod_eq_zero_of_dvd ((dvd_pow_self 2 (by omega : a+1 ≠ 0)).trans hd)
+        omega) (by omega)
+
+/-- Any excess over three periods forces a long alternating suffix at
+phase one of the *starting* rank. This local test does not need the
+other three marked words. -/
+theorem four_wait_defect (r e : ℕ) (hw : r+6 ≤ 2^e) :
+    let a := linear (2*(hitWord r).val+1)
+    2*(hitTime (r+4)-hitTime r) ≤ 6*2^e+6+lowIndex (a ^^^ (a >>> 2)) := by
+  let q := (2:ℕ)^e
+  let t := hitTime (r+4)-hitTime r
+  let v := linear^[4*q+hitTime r-hitTime (r+4)+1] (hitWord (r+4)).val
+  let n := t-3*q-2
+  let a := linear (2*(hitWord r).val+1)
+  have hproj : v >>> 3=a := aligned_projection r e hw
+  have he : transverse v >>> 2 = a ^^^ (a >>> 2) := by
+    rw [transverse,xor_shift_right,← Nat.shiftRight_add,hproj,← hproj,
+      ← Nat.shiftRight_add]
+  have hne : a ^^^ (a >>> 2) ≠ 0 := by
+    intro hz
+    have hh := xor_eq_zero_iff.mp hz
+    rw [Nat.shiftRight_eq_div_pow] at hh
+    have ha := aligned_entry r e hw
+    change (v >>> 3)%2=1 at ha
+    rw [hproj] at ha; omega
+  have hv : transverse v ≠ 0 := fun hz => hne (by rw [← he,hz]; rfl)
+  have hz := (pow_dvd_lowIndex (2*n) (transverse v) hv).mp (four_overlap r e hw)
+  change 2*t ≤ 6*q+6+lowIndex (a ^^^ (a >>> 2))
+  by_cases hn : n=0
+  · dsimp only [n] at hn; omega
+  · have hd := (pow_dvd_lowIndex 2 (transverse v) hv).mpr (by omega)
+    obtain ⟨b,hb⟩ := hd
+    rw [hb,Nat.shiftRight_eq_div_pow,Nat.mul_div_cancel_left _ (by decide : 0<2^2)] at he
+    have hp : b ≠ 0 := he ▸ hne
+    rw [hb,lowIndex_shift 2 b hp,he] at hz
+    dsimp only [n] at hz; omega
+
+/-- At the two sparse odd counts, it suffices to find a nonzero bit below
+the stated cutoff. This version generates its own witnesses from 71. -/
+theorem density_of_sparse_low_bits
+    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
+      11*lowIndex (cancelLowest^[2*q] 71)+55 ≤ 19*(2*q) ∧
+      11*lowIndex (cancelLowest^[3*q] 71)+55 ≤ 19*(3*q)) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_sparse_parity_certificates
+  refine ⟨E,fun e he => ?_⟩
+  let q := (2:ℕ)^e
+  have make (m : ℕ) (ht : 11*lowIndex (cancelLowest^[m] 71)+55 ≤ 19*m) :
+      ∃ l : List Bool, parityWeight l=m ∧ 11*l.length+55 ≤ 19*m ∧
+      parityTaps l % 2^l.length = (clMul 7)^[m] 71 % 2^l.length := by
+    let k := lowIndex (cancelLowest^[m] 71)
+    let l := rawWord k 71
+    have hl : l.length=k := rawWord_length k 71
+    have ho : parityWeight l=m := (rawWord_weight k 71).trans (lowest_is_odd_time m).2.1
+    refine ⟨l,ho,by rwa [hl],?_⟩
+    rw [← ho]
+    exact ((parity_certificate_iff l 71).mp (by rw [hl])).symm
+  obtain ⟨h₂,h₃⟩ := hE e he
+  constructor
+  · obtain ⟨l,hm,hl,hmask⟩ := make (2*q) h₂
+    refine ⟨l,hm,hl,?_⟩
+    have hp : 2^(e+1)=2*q := pow_succ' 2 e
+    rw [← hp,seven_iter_pow_two,hp,discard_high (by omega : l.length ≤ 2*(2*q))] at hmask
+    exact hmask
+  · obtain ⟨l,hm,hl,hmask⟩ := make (3*q) h₃
+    refine ⟨l,hm,hl,?_⟩
+    rw [seedTaps_iter,seven_iter_three_pow_two] at hmask
+    simp only [seedTaps_xor,seedTaps_shift,show seedTaps 1=71 by decide] at hmask
+    rwa [discard_high (by omega : l.length≤6*q)] at hmask
+
+private theorem raw_count_interval {a b : ℕ} (hab : a≤b) :
+    oddCount CL7 71 a ≤ oddCount CL7 71 b ∧
+    oddCount CL7 71 b+a ≤ oddCount CL7 71 a+b := by
+  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [← Nat.add_assoc,oddCount]
+    have := Nat.mod_lt (CL7^[a+d] 71) (by decide : 0<2)
+    omega
+
+/-- It is enough to bound one prefix length at each power-of-two odd
+count. The lower checkpoint controls drawdown, while the next checkpoint
+limits how late k could be and still fit all intervening odd symbols. -/
+theorem density_of_dyadic_prefixes
+    (h : ∃ E : ℕ, ∀ e ≥ E, ∃ j : ℕ, oddCount CL7 71 j=2^e ∧
+      13*j+65 ≤ 22*2^e) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  refine ⟨2*2^E+3,fun k hk => ?_⟩
+  let m := oddCount CL7 71 k
+  obtain ⟨i,hi,hj⟩ := locate_block (show 3≤k by omega)
+  have hl := (surplus_at_block i k hi hj).1
+  change k+4*fastCount i ≤ 2*m at hl
+  have hm : 2^E ≤ m := by omega
+  have hm0 : m ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le (by positivity : 0<(2:ℕ)^E) hm)
+  let e := Nat.log 2 m
+  let q := (2:ℕ)^e
+  have he : E≤e := (Nat.le_log_iff_pow_le (by decide : 1<2) hm0).mpr hm
+  have hlo : q≤m := Nat.pow_log_le_self 2 hm0
+  have hp : 2^(e+1) = 2*q := pow_succ' 2 e
+  have hhi : m<2*q := hp ▸ Nat.lt_pow_succ_log_self (by decide : 1<2) m
+  obtain ⟨a,ha,hfast⟩ := hE e he
+  obtain ⟨b,hb,hnext⟩ := hE (e+1) (by omega)
+  change oddCount CL7 71 a=q at ha
+  change 13*a+65≤22*q at hfast
+  rw [hp] at hb hnext
+  have hkb : k≤b := by
+    by_contra! hlt
+    have hh := (raw_count_interval hlt.le).1
+    change oddCount CL7 71 b ≤ m at hh
+    omega
+  have hr := (raw_count_interval hkb).2
+  change oddCount CL7 71 b+k ≤ m+b at hr
+  change 11*k ≤ 20*m
+  by_cases hak : a≤k
+  · have hh := (raw_count_interval (Nat.zero_le a)).2
+    change oddCount CL7 71 a+0 ≤ 0+a at hh
+    have hd := raw_surplus_drawdown (by omega : 3≤a) hak
+    change 2*oddCount CL7 71 a+k ≤ 2*m+a+5 at hd
+    by_cases hcut : 13*m≤22*q <;> omega
+  · omega
+
+/-- At a power-of-two odd rank q, the only target monomials below
+the required width come from 71 and its q-bit shift. -/
+theorem density_of_dyadic_certificates
+    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
+      ∃ l : List Bool, parityWeight l=q ∧ 13*l.length+65 ≤ 22*q ∧
+      parityTaps l % 2^l.length = (71 ^^^ (2^q*71)) % 2^l.length) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_dyadic_prefixes
+  refine ⟨E,fun e he => ?_⟩
+  obtain ⟨l,hw,hs,hmask⟩ := hE e he
+  have hc := (parity_certificate_iff l 71).mpr (by
+    rw [hw,seven_iter_pow_two,discard_high (by omega : l.length≤2*2^e)]
+    exact hmask.symm)
+  exact ⟨l.length, (rawWord_weight l.length 71).symm.trans ((congrArg parityWeight hc).symm.trans hw), hs⟩
+
+/-- The same dyadic criterion with the prefix supplied by the
+lowest-bit clock itself, with no existential choice of a parity word. -/
+theorem density_of_dyadic_low_bits
+    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
+      13*lowIndex (cancelLowest^[q] 71)+65 ≤ 22*q) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  exact density_of_dyadic_prefixes ⟨E,fun e he =>
+    ⟨_,(lowest_is_odd_time (2^e)).2.1,hE e he⟩⟩
+
+/-- The elapsed raw time at odd rank 4n is at least two steps short of
+the nth completed block. -/
+theorem low_bit_block_time (n : ℕ) :
+    lowIndex (cancelLowest^[4*n] 71)+4*fastCount n ≤ 8*n+1 := by
+  let t := lowIndex (cancelLowest^[4*n] 71)
+  have ho : oddCount CL7 71 t=4*n := (lowest_is_odd_time (4*n)).2.1
+  have hb := odd_identity n
+  have hle : t ≤ blockTime n := by
+    by_contra! h
+    have := (raw_count_interval h.le).1
+    omega
+  have hr := (raw_count_interval hle).2
+  have ht := time_identity n
+  rw [← fastCount_eq_shortCount] at ht
+  change t+4*fastCount n ≤ 8*n+1
+  omega
+
+theorem low_bit_from_short_count (n : ℕ) (hf : 4*n+20 ≤ 13*fastCount n) :
+    13*lowIndex (cancelLowest^[4*n] 71)+65 ≤ 22*(4*n) := by
+  have := low_bit_block_time n
+  omega
+
+/-- At odd ranks 128 through 32768 that are powers of two, the exact
+polynomial clock meets the sufficient bound. This follows from the
+already certified block counts without a new orbit enumeration. -/
+theorem initial_dyadic_low_bits (e : ℕ) (hl : 7≤e) (hu : e≤15) :
+    13*lowIndex (cancelLowest^[2^e] 71)+65 ≤ 22*2^e := by
+  let n := (2:ℕ)^(e-2)
+  have hq : (2:ℕ)^e=4*n := by
+    dsimp only [n]
+    conv_lhs => rw [show e=2+(e-2) by omega,pow_add]
+    rfl
+  have hf := initial_checkpoints (e-2) (by omega) (by omega)
+  change 4*n+25 ≤ 13*fastCount n at hf
+  rw [hq]
+  exact low_bit_from_short_count n (by omega)
+
+/-- Zero-based time of the odd symbol with index 2^e. -/
+def dyadicOddTime (e : ℕ) := lowIndex (cancelLowest^[2^e] 71)
+
+/-- A sublinear allowance for the positive error in doubling the odd
+clock suffices. In the three doublings starting at q=32768*8^b the
+common allowance is 512*4^b. The initial reserve comes from block 8192. -/
+theorem density_of_dyadic_drift
+    (h : ∀ b r : ℕ, r<3 → let e := 15+3*b+r
+      dyadicOddTime (e+1) ≤ 2*dyadicOddTime e+512*4^b) : Collatz.S.S0102 := by
+  have reserve (b : ℕ) : let e := 15+3*b
+      13*dyadicOddTime e+23*(512*4^b)+65 ≤ 22*2^e := by
+    induction b with
+    | zero =>
+      have ht := low_bit_block_time 8192
+      simp only [fast_count_8192] at ht
+      have arithmetic (z : ℕ) (hz : z+4*2749 ≤ 8*8192+1) :
+          13*z+23*512+65 ≤ 22*(4*8192) := by omega
+      dsimp only
+      simp only [Nat.mul_zero,Nat.add_zero,pow_zero,Nat.mul_one,dyadicOddTime,
+        show (2:ℕ)^15=4*8192 by decide]
+      exact arithmetic _ ht
+    | succ b ih =>
+      let e := 15+3*b
+      have h₀ := h b 0 (by decide)
+      have h₁ := h b 1 (by decide)
+      have h₂ := h b 2 (by decide)
+      change dyadicOddTime (e+1) ≤ 2*dyadicOddTime e+512*4^b at h₀
+      change dyadicOddTime (e+2) ≤ 2*dyadicOddTime (e+1)+512*4^b at h₁
+      change dyadicOddTime (e+3) ≤ 2*dyadicOddTime (e+2)+512*4^b at h₂
+      change 13*dyadicOddTime e+23*(512*4^b)+65 ≤ 22*2^e at ih
+      dsimp only
+      rw [show 15+3*(b+1)=e+3 by dsimp [e]; omega,pow_succ' 4 b,pow_add 2 e 3]
+      omega
+  apply density_of_dyadic_low_bits
+  refine ⟨15,fun e he => ?_⟩
+  let b := (e-15)/3
+  let a := 15+3*b
+  have hh := reserve b
+  change 13*dyadicOddTime a+23*(512*4^b)+65 ≤ 22*2^a at hh
+  have h₀ := h b 0 (by decide)
+  have h₁ := h b 1 (by decide)
+  change dyadicOddTime (a+1) ≤ 2*dyadicOddTime a+512*4^b at h₀
+  change dyadicOddTime (a+2) ≤ 2*dyadicOddTime (a+1)+512*4^b at h₁
+  change 13*dyadicOddTime e+65 ≤ 22*2^e
+  rcases (show e=a ∨ e=a+1 ∨ e=a+2 by dsimp [a,b]; omega) with h|h|h
+  · rw [h]; omega
+  · rw [h,pow_succ' 2 a]; omega
+  · rw [h,pow_add 2 a 2]; omega
+
+/-- Two starts have the same first n parity symbols precisely when their
+lowest n binary digits agree. -/
+theorem rawWord_eq_iff_mod (n a b : ℕ) :
+    rawWord n a = rawWord n b ↔ a % 2^n = b % 2^n := by
+  let l := rawWord n a
+  have hl : l.length=n := rawWord_length n a
+  have cert (v : ℕ) : l = rawWord n v ↔
+      (clMul 7)^[parityWeight l] v % 2^n = parityTaps l % 2^n := by
+    simpa only [hl] using parity_certificate_iff l v
+  have ha := (cert a).mp rfl
+  change l=rawWord n b ↔ _
+  rw [cert,← ha,← low_bits_eq,← seven_iter_xor,
+    pow_two_dvd_map _ (seven_iter_double _) (seven_iter_parity _),low_bits_eq]
+  exact eq_comm
+
+private theorem raw_step_width {v n : ℕ} (hv : v<2^n) : CL7 v<2^(n+1) := by
+  have hq : (2:ℕ)^(n+2)=4*2^n := by rw [pow_add]; ring
+  have hx : v ^^^ (2*v) ^^^ (4*v) ^^^ 1 < 2^(n+2) := by
+    apply Nat.xor_lt_two_pow
+    · apply Nat.xor_lt_two_pow
+      · apply Nat.xor_lt_two_pow <;> rw [hq] <;> omega
+      · rw [hq]; omega
+    · exact Nat.one_lt_two_pow (by omega)
+  rw [hq] at hx
+  rw [CL7,pow_succ']
+  split <;> omega
+
+private theorem no_raw_return (p : ℕ) (hp : 0<p) : CL7^[p] 71 ≠ 71 := by
+  intro hc
+  let B := (Finset.range p).sup (fun j => CL7^[j] 71)
+  have bounded (k : ℕ) : CL7^[k] 71 ≤ B := by
+    induction k using Nat.strong_induction_on with
+    | ind k ih =>
+      by_cases hk : k<p
+      · exact Finset.le_sup (s := Finset.range p) (f := fun j => CL7^[j] 71)
+          (Finset.mem_range.mpr hk)
+      · have he : CL7^[k-p] (CL7^[p] 71) = CL7^[k] 71 := by
+          rw [← Function.iterate_add_apply,Nat.sub_add_cancel (by omega)]
+        rw [← he,hc]
+        exact ih (k-p) (by omega)
+  obtain ⟨k,hk⟩ := Collatz.P.S0018 B
+  exact (Nat.not_lt_of_ge (bounded k)) hk
+
+/-- For every positive p the first two length-p raw parity blocks differ.
+In particular exact word doubling cannot extend even the first checkpoint. -/
+theorem no_doubled_raw_prefix (p : ℕ) (hp : 0<p) :
+    rawWord p 71 ≠ rawWord p (CL7^[p] 71) := by
+  by_cases hs : p<15
+  · have hsmall : ∀ j : Fin 15, 0<j.val →
+        rawWord j.val 71 ≠ rawWord j.val (CL7^[j.val] 71) := by decide +kernel
+    exact hsmall ⟨p,hs⟩ hp
+  · have hw (j : ℕ) : CL7^[15+j] 71 < 2^(15+j) := by
+      induction j with
+      | zero => decide +kernel
+      | succ j ih =>
+        rw [← Nat.add_assoc,Function.iterate_succ_apply']
+        exact raw_step_width ih
+    have ha : 71<2^p := lt_of_lt_of_le (by decide : 71<2^7)
+      (Nat.pow_le_pow_right (by decide : 0<2) (by omega : 7≤p))
+    have hb := hw (p-15)
+    rw [show 15+(p-15)=p by omega] at hb
+    intro he
+    have := (rawWord_eq_iff_mod p 71 _).mp he
+    rw [Nat.mod_eq_of_lt ha,Nat.mod_eq_of_lt hb] at this
+    exact no_raw_return p hp this.symm
+
+/-- Multiplication by (1+x²)(1+x⁴) after replacing x by x⁴. This is
+the seed transformation for repeating each raw symbol four times. -/
+def quadrupleSeed (v : ℕ) := clMul 85 (expand4 v)
+
+private theorem quadruple_even (b : ℕ) : quadrupleSeed (2*b) = 16*quadrupleSeed b := by
+  rw [quadrupleSeed,expand4_two_mul,show (16:ℕ)=2^4 by decide,clMul_shift]
+  rfl
+
+private theorem quadruple_odd (b : ℕ) : quadrupleSeed (1+2*b) = 85 ^^^ (16*quadrupleSeed b) := by
+  rw [← one_xor_two_mul,quadrupleSeed,expand4_xor,clMul_xor_right,
+    clMul_expand4_1,← quadrupleSeed,quadruple_even]
+
+private theorem quadruple_step (v : ℕ) :
+    CL7^[4] (quadrupleSeed v) = quadrupleSeed (CL7 v) := by
+  let b := v/2
+  have dbl (u : ℕ) : CL7 (2*u)=u := by rw [CL7,ite_eq_left (by omega)]; omega
+  rcases Nat.mod_two_eq_zero_or_one v with h|h
+  · rw [show v=2*b by dsimp [b]; omega,quadruple_even,dbl,
+      show 16*quadrupleSeed b=2*(2*(2*(2*quadrupleSeed b))) by ring]
+    simp [Function.iterate_succ_apply,dbl]
+  · have hc : CL7 (1+2*b)=clMul 7 b ^^^ 3 := by
+      rw [CL7,ite_eq_right (by omega),← clMul_seven,← one_xor_two_mul,clMul_xor_right,
+        clMul_one_right,clMul_two_mul_right,S0018Aux.xor_right_comm,div_two_xor,
+        show (7 ^^^ 1)/2=3 by decide,show 2*clMul 7 b/2=clMul 7 b by omega,
+        S0018Aux.xor_comm]
+    rw [show v=1+2*b by dsimp [b]; omega,hc]
+    simpa only [quadrupleSeed,zero_xor] using
+      transition_mod2 0 85 4 0 85 3 85 1360 1285 20485 b
+        (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel)
+        (by decide +kernel) (by decide)
+
+/-- The parity at each of the four positions of group i is precisely
+the parity at time i for the original seed. -/
+theorem quadruple_parity (v i r : ℕ) (hr : r<4) :
+    (CL7^[4*i+r] (quadrupleSeed v))%2 = (CL7^[i] v)%2 := by
+  have atGroup (t : ℕ) : CL7^[4*t] (quadrupleSeed v) = quadrupleSeed (CL7^[t] v) := by
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      rw [show 4*(t+1)=4+4*t by omega,Function.iterate_add_apply,ih,quadruple_step,
+        Function.iterate_succ_apply']
+  rw [Nat.add_comm,Function.iterate_add_apply,atGroup]
+  let u := CL7^[i] v
+  change (CL7^[r] (quadrupleSeed u))%2 = u%2
+  rcases Nat.mod_two_eq_zero_or_one u with h|h
+  · have hmod : quadrupleSeed u%2^4=0%2^4 := by
+      rw [show u=2*(u/2) by omega,quadruple_even]; omega
+    rw [raw_parity_prefix 4 _ 0 hmod r hr,h]
+    interval_cases r <;> decide
+  · have hmod : quadrupleSeed u%2^4=85%2^4 := by
+      conv_lhs => rw [show u=1+2*(u/2) by omega,quadruple_odd,Nat.xor_mod_two_pow,
+        show (16*quadrupleSeed (u/2))%2^4=0 by omega,xor_zero]
+    rw [raw_parity_prefix 4 _ 85 hmod r hr,h]
+    interval_cases r <;> decide
+
+/-- Even the first 90 symbols of the fourfold expansion of 71 never
+occur anywhere on its original orbit. The even pair at 21 and 22
+expands to eight successive evens, contradicting the five-entry drawdown. -/
+theorem quadruple_prefix_absent (j : ℕ) :
+    rawWord 90 (CL7^[j] 71) ≠ rawWord 90 (quadrupleSeed 71) := by
+  intro he
+  have hmod := (rawWord_eq_iff_mod 90 _ _).mp he
+  have heven (r : ℕ) (hr : r<6) : (CL7^[j+84+r] 71)%2=0 := by
+    have hh : (CL7^[21+r/4] 71)%2=0 := by
+      rcases (show r/4=0 ∨ r/4=1 by omega) with h|h <;> rw [h] <;> decide +kernel
+    have ht : 4*(21+r/4)+r%4<90 := by omega
+    rw [show j+84+r=(4*(21+r/4)+r%4)+j by omega,Function.iterate_add_apply,
+      raw_parity_prefix 90 _ _ hmod _ ht,
+      quadruple_parity 71 _ _ (Nat.mod_lt _ (by decide)),hh]
+  have hc (r : ℕ) (hr : r≤6) : oddCount CL7 71 (j+84+r)=oddCount CL7 71 (j+84) := by
+    induction r with
+    | zero => rfl
+    | succ r ih => rw [← Nat.add_assoc,oddCount,heven r (by omega),Nat.add_zero,ih (by omega)]
+  have hd := raw_surplus_drawdown (by omega : 3≤j+84) (by omega : j+84≤j+84+6)
+  rw [hc 6 (by decide)] at hd
+  omega
 
 end Collatz.P.S0102Aux
