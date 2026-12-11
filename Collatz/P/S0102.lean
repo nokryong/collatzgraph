@@ -4952,4 +4952,903 @@ theorem quadruple_prefix_absent (j : ℕ) :
   rw [hc 6 (by decide)] at hd
   omega
 
+/-! Dyadic block transport. The first 2q+1 low bits determine all q
+branch choices. Carry the remaining polynomial through a whole power-of-two
+window with two shifts, regardless of the branch history. -/
+
+private theorem split_low_bits (v h : ℕ) :
+    v%2^h ^^^ (2^h*(v/2^h)) = v := by
+  let z := v%2^h ^^^ (2^h*(v/2^h))
+  have hp : 0<(2:ℕ)^h := by positivity
+  have lo : z%2^h = v%2^h := by
+    rw [show z=v%2^h ^^^ (2^h*(v/2^h)) by rfl,Nat.xor_mod_two_pow,
+      Nat.mod_mod,Nat.mul_mod_right,xor_zero]
+  have hi : z/2^h = v/2^h := by
+    have hh := xor_shift_right (v%2^h) (2^h*(v/2^h)) h
+    simpa only [Nat.shiftRight_eq_div_pow,Nat.div_eq_of_lt (Nat.mod_lt v hp),
+      Nat.mul_div_cancel_left _ hp,zero_xor] using hh
+  change z=v
+  calc
+    z = z%2^h+2^h*(z/2^h) := (Nat.mod_add_div ..).symm
+    _ = v := by rw [lo,hi,Nat.mod_add_div]
+
+private def widenChunk (q v : ℕ) (run : ℕ → ℕ × ℕ) : ℕ × ℕ :=
+  let width := 2*q+1
+  let (low,shorts) := run (v%2^width)
+  let high := v >>> width
+  let folded := high ^^^ (high <<< q) ^^^ (high <<< (2*q))
+  (low ^^^ (folded <<< (shorts+1)), shorts)
+
+private theorem widenChunk_spec (e v : ℕ) (run : ℕ → ℕ × ℕ)
+    (hrun : ∀ a, run a = (digitStep^[2^e] a, digitShorts (2^e) a)) :
+    widenChunk (2^e) v run = (digitStep^[2^e] v, digitShorts (2^e) v) := by
+  let q := (2:ℕ)^e
+  let width := 2*q+1
+  let a := v%2^width
+  let u := v/2^width
+  let s := digitShorts q a+1
+  have hc := shorts_cost q a
+  have he : bitsUsed q a+s=width := by dsimp [s,width]; omega
+  have ht := digit_tail_transport q a s u (by dsimp [s]; omega)
+  have hv : a ^^^ (2^width*u)=v := split_low_bits v width
+  rw [he,hv,seven_iter_pow_two] at ht
+  have hs : digitShorts q a=digitShorts q v :=
+    shorts_mod (k := width) (by dsimp [width]; omega) (Nat.mod_mod ..)
+  simp only [widenChunk,hrun,Nat.shiftRight_eq_div_pow,Nat.shiftLeft_eq]
+  apply Prod.ext
+  · simpa only [q,a,width,u,s,Nat.mul_comm] using ht.symm
+  · exact hs
+
+private def smallChunk : ℕ → ℕ → ℕ → ℕ × ℕ
+  | 0,v,c => (v,c)
+  | n+1,v,c =>
+    let d := v%4
+    let a := v >>> 2
+    let p := a ^^^ (a <<< 1) ^^^ (a <<< 2)
+    if d=0 then smallChunk n (p <<< 1) (c+1)
+    else smallChunk n (p ^^^ d) c
+
+private theorem smallChunk_spec (n v c : ℕ) :
+    smallChunk n v c = (digitStep^[n] v,c+digitShorts n v) := by
+  induction n generalizing v c with
+  | zero => simp [smallChunk,digitShorts]
+  | succ n ih =>
+    simp only [smallChunk,digitShorts,Function.iterate_succ_apply,digitStep,
+      clMul_seven,Nat.shiftLeft_eq,Nat.shiftRight_eq_div_pow,
+      show (2:ℕ)^2=4 by decide,show (2:ℕ)^1=2 by decide]
+    split <;> simp only [ih,Nat.mul_comm _ 2,Nat.mul_comm _ 4,Nat.zero_add]
+    congr 1
+    omega
+
+/-- Evaluate 2^e consecutive digit blocks and count the short ones. -/
+def dyadicBlocks : ℕ → ℕ → ℕ × ℕ
+  | 0, v => (digitStep v, if v%4=0 then 1 else 0)
+  | e+1, v =>
+    if e<4 then smallChunk (2^(e+1)) v 0
+    else
+      let half := fun a => widenChunk (2^e) a (dyadicBlocks e)
+      let (middle,left) := half v
+      let (last,right) := half middle
+      (last,left+right)
+
+theorem dyadicBlocks_spec (e v : ℕ) :
+    dyadicBlocks e v = (digitStep^[2^e] v, digitShorts (2^e) v) := by
+  induction e generalizing v with
+  | zero => simp [dyadicBlocks,digitShorts]
+  | succ e ih =>
+    let q := (2:ℕ)^e
+    have h (a : ℕ) := widenChunk_spec e a _ ih
+    by_cases he : e<4
+    · simp only [dyadicBlocks,he,↓reduceIte,smallChunk_spec,Nat.zero_add]
+    simp only [dyadicBlocks,he,↓reduceIte,h]
+    have hp : (2:ℕ)^(e+1) = q+q := by dsimp [q]; rw [pow_succ']; omega
+    rw [hp,Function.iterate_add_apply]
+    have h₁ := shorts_cost q v
+    have h₂ := shorts_cost q (digitStep^[q] v)
+    have h₃ := shorts_cost (q+q) v
+    rw [bitsUsed_add] at h₃
+    refine Prod.ext rfl ?_
+    change digitShorts q v+digitShorts q (digitStep^[q] v)=digitShorts (q+q) v
+    omega
+
+private theorem digitShorts_add (m n v : ℕ) :
+    digitShorts (m+n) v=digitShorts m v+digitShorts n (digitStep^[m] v) := by
+  have h₁ := shorts_cost m v
+  have h₂ := shorts_cost n (digitStep^[m] v)
+  have h₃ := shorts_cost (m+n) v
+  rw [bitsUsed_add] at h₃
+  omega
+
+/-- Stop eight blocks before a dyadic endpoint, leaving a short raw
+window in which to locate the exact odd symbol. -/
+private def beforeEight : ℕ → ℕ → ℕ × ℕ
+  | 0,v => (v,0)
+  | e+1,v =>
+    let (middle,left) := dyadicBlocks (e+3) v
+    let (last,right) := beforeEight e middle
+    (last,left+right)
+
+private theorem beforeEight_spec (e v : ℕ) :
+    let m := (2:ℕ)^(e+3)-8
+    beforeEight e v = (digitStep^[m] v,digitShorts m v) := by
+  induction e generalizing v with
+  | zero => rfl
+  | succ e ih =>
+    let q := (2:ℕ)^(e+3)
+    have hq : 8≤q := Nat.pow_le_pow_right (by decide : 0<2) (show 3≤e+3 by omega)
+    have hs : 2^(e+1+3)-8=q+(q-8) := by
+      rw [show e+1+3=(e+3)+1 by omega,pow_succ']; change 2*q-8=_; omega
+    dsimp only
+    simp only [beforeEight,dyadicBlocks_spec,ih]
+    rw [hs,digitShorts_add]
+    rw [Nat.add_comm q (q-8),Function.iterate_add_apply]
+
+private def snapshot (e : ℕ) : ℕ × ℕ :=
+  let (v,f) := beforeEight e 4
+  (v%131072,f)
+
+private theorem snapshot_spec (e : ℕ) : let m := (2:ℕ)^(e+3)-8
+    snapshot e=(boundaryAt m%131072,fastCount m) := by
+  simp only [snapshot,beforeEight_spec,boundary_orbit]
+  have hc := shorts_from_71 ((2:ℕ)^(e+3)-8) 0
+  simpa only [show boundaryAt 0=4 by decide,show fastCount 0=0 by rfl,
+    Nat.zero_add,Nat.add_zero] using congrArg (fun t => ((digitStep^[(2:ℕ)^(e+3)-8] 4)%131072,t)) hc
+
+set_option maxRecDepth 2048 in
+private theorem snapshot_10 : snapshot 10=(53288,2746) := by decide +kernel
+set_option maxRecDepth 2048 in
+private theorem snapshot_11 : snapshot 11=(115428,5445) := by decide +kernel
+set_option maxRecDepth 2048 in
+private theorem snapshot_12 : snapshot 12=(2640,10857) := by decide +kernel
+set_option maxRecDepth 2048 in
+private theorem snapshot_13 : snapshot 13=(88484,21778) := by decide +kernel
+
+private theorem sampled_shorts (e m d f c : ℕ)
+    (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f)) (hc : digitShorts 8 d=c) :
+    fastCount (m+8)=f+c := by
+  have he := snapshot_spec e
+  dsimp only at he
+  rw [hm,hs,Prod.mk.injEq] at he
+  have hw : digitShorts 8 d = digitShorts 8 (boundaryAt m) := by
+    apply shorts_mod (k := 17) (by decide)
+    change d%131072=boundaryAt m%131072
+    rw [he.1,Nat.mod_mod]
+  have hh := shorts_from_71 8 m
+  omega
+
+private theorem checkpoint_14 : fastCount 16384=5449 :=
+  sampled_shorts 11 16376 _ _ 4 (by decide) snapshot_11 (by decide +kernel)
+
+private theorem checkpoint_15 : fastCount 32768=10860 :=
+  sampled_shorts 12 32760 _ _ 3 (by decide) snapshot_12 (by decide +kernel)
+
+private theorem checkpoint_16 : fastCount 65536=21779 :=
+  sampled_shorts 13 65528 _ _ 1 (by decide) snapshot_13 (by decide +kernel)
+
+private theorem boundary_low_iff (k u w : ℕ) :
+    boundaryWord u%2^k=boundaryWord w%2^k ↔ u%2^k=w%2^k := by
+  rw [← low_bits_eq,← low_bits_eq]
+  have he : boundaryWord u ^^^ boundaryWord w=adjacent (u ^^^ w) := by
+    rw [boundaryWord,boundaryWord,xor_four,S0018Aux.xor_self,xor_zero,adjacent_xor]
+  rw [he,pow_two_dvd_map _ adjacent_double adjacent_parity]
+
+private theorem sampled_state {m b : ℕ}
+    (hs : boundaryAt m%131072=boundaryWord (2*b)%131072) :
+    (blockState m).1=.s0 ∧ (blockState m).2%65536=b%65536 := by
+  have hpack : pack (proj (blockState m))=wordAt m := by
+    rw [blockState,proj_step3_iter]; rfl
+  have hw := (boundary_low_iff 17 _ _).mp hs
+  rw [← hpack] at hw
+  obtain ⟨s,a,hsa⟩ : ∃ s a, blockState m=(s,a) := ⟨_,_,rfl⟩
+  rw [hsa] at hw ⊢
+  cases s <;> simp only [proj,pack_eq,Bool.false_eq_true,↓reduceIte,Nat.zero_add] at hw ⊢
+  · change (2*a)%(2*65536)=(2*b)%(2*65536) at hw
+    rw [Nat.mul_mod_mul_left,Nat.mul_mod_mul_left] at hw
+    exact ⟨True.intro,by omega⟩
+  all_goals change (1+2*a)%131072=2*b%131072 at hw
+  all_goals omega
+
+private theorem lift_s0_low {a b : ℕ} (h : a%65536=b%65536) :
+    lift (.s0,a)%2^64=lift (.s0,b)%2^64 := by
+  obtain ⟨t,ht⟩ := (low_bits_eq 16 a b).mpr h
+  apply (low_bits_eq 64 _ _).mp
+  rw [lift,lift,xor_four,S0018Aux.xor_self,zero_xor,← clMul_xor_right,
+    ← expand4_xor,ht,expand4_shift,clMul_shift]
+  exact dvd_mul_right ..
+
+private theorem sampled_time (e m d f b r : ℕ)
+    (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f))
+    (hd : boundaryWord (2*b)%131072=d) (hr : r<64)
+    (hc : oddCount CL7 (lift (.s0,b)) r=30) (ho : (CL7^[r] (lift (.s0,b)))%2=1) :
+    lowIndex (cancelLowest^[4*(m+8)] 71)+4*f=3+8*m+r := by
+  have he := snapshot_spec e
+  dsimp only at he
+  rw [hm,hs,Prod.mk.injEq] at he
+  obtain ⟨hstate,hpar⟩ := sampled_state (he.1.symm.trans hd.symm)
+  obtain ⟨s,a,hx⟩ : ∃ s a, blockState m=(s,a) := ⟨_,_,rfl⟩
+  rw [hx] at hstate hpar
+  change s=.s0 at hstate
+  subst s
+  have hl := lift_s0_low hpar
+  have hraw := (rawWord_eq_iff_mod r _ _).mpr
+    (Nat.ModEq.of_dvd (Nat.pow_dvd_pow 2 hr.le) hl)
+  have hcnt := congrArg parityWeight hraw
+  rw [rawWord_weight,rawWord_weight,hc] at hcnt
+  have hp := raw_parity_prefix 64 _ _ hl r hr
+  rw [ho] at hp
+  let k := blockTime m+r
+  have hcount : oddCount CL7 71 k=4*(m+8) := by
+    rw [show k=blockTime m+r by rfl,count_add,odd_identity,reaches_block]
+    simp only [hx,stateOffset,hcnt,Nat.add_zero]
+    omega
+  have hodd : (CL7^[k] 71)%2=1 := by
+    rw [show k=r+blockTime m by dsimp [k]; omega,Function.iterate_add_apply,reaches_block]
+    rw [hx]; exact hp
+  have hrun := cancellation_orbit k
+  rw [hcount] at hrun
+  have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hodd)]
+  rw [hrun,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+  have htime := time_identity m
+  rw [← fastCount_eq_shortCount,← he.2] at htime
+  dsimp only [k]; omega
+
+private theorem sampled_checkpoint (e m d f b r v : ℕ)
+    (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f))
+    (hd : boundaryWord (2*b)%131072=d) (hr : r<64)
+    (hc : oddCount CL7 (lift (.s0,b)) r=30) (ho : (CL7^[r] (lift (.s0,b)))%2=1)
+    (hv : v+4*f=3+8*m+r) : dyadicOddTime (e+5)=v := by
+  have ht := sampled_time e m d f b r hm hs hd hr hc ho
+  have hq : 8≤(2:ℕ)^(e+3) := Nat.pow_le_pow_right (by decide : 0<2) (show 3≤e+3 by omega)
+  have hpow : (2:ℕ)^(e+5)=4*(m+8) := by
+    rw [show e+5=(e+3)+2 by omega,pow_add]; omega
+  unfold dyadicOddTime
+  rw [hpow]
+  exact Nat.add_right_cancel (ht.trans hv.symm)
+
+/-- Exact zero-based raw positions at four consecutive dyadic odd ranks. -/
+theorem exact_odd_checkpoints :
+    dyadicOddTime 15=54537 ∧ dyadicOddTime 16=109277 ∧
+    dyadicOddTime 17=218701 ∧ dyadicOddTime 18=437168 := by
+  exact ⟨sampled_checkpoint 10 8184 53288 2746 10227 46 54537 (by decide) snapshot_10
+      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
+    sampled_checkpoint 11 16376 115428 5445 41169 46 109277 (by decide) snapshot_11
+      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
+    sampled_checkpoint 12 32760 2640 10857 64743 46 218701 (by decide) snapshot_12
+      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
+    sampled_checkpoint 13 65528 88484 21778 39857 53 437168 (by decide) snapshot_13
+      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide)⟩
+
+/-- Offset inside block n of the odd raw entry with index 4(n+1). -/
+def rankOffset (s : State) (a : ℕ) : ℕ :=
+  match s with
+  | .s0 => if a%2=1 then 2 else 3
+  | .s1 => 2
+  | .s2 => if a%4=1 then 5 else if a%4=3 then 4 else 1
+
+private theorem offset_local (s : State) (a : ℕ) :
+    let j := rankOffset s a
+    stateOffset s + oddCount CL7 (lift (s,a)) j = 2 ∧
+    (CL7^[j] (lift (s,a)))%2=1 ∧
+    j+2 ≤ step3Steps (s,a) ∧ step3Steps (s,a) ≤ j+7 := by
+  let d : Fin 4 := ⟨a%4,Nat.mod_lt _ (by decide)⟩
+  have hc (u : State) (b : Fin 4) : let j := rankOffset u b.val
+      stateOffset u+oddCount CL7 (lift (u,b.val)) j=2 ∧
+      (CL7^[j] (lift (u,b.val)))%2=1 ∧ j<8 ∧
+      j+2≤step3Steps (u,b.val) ∧ step3Steps (u,b.val)≤j+7 := by
+    cases u <;> revert b <;> decide +kernel
+  have hj : rankOffset s a = rankOffset s d.val := by
+    dsimp only [d]; cases s <;> simp [rankOffset,Nat.mod_mod_of_dvd]
+  have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
+    dsimp only [d]; cases s <;> simp [step3Steps,Nat.mod_mod_of_dvd]
+  obtain ⟨hw,ho,hu,hs,ht⟩ := hc s d
+  dsimp only
+  rw [hj,hl,lift_local_count s a _ hu.le,raw_parity_prefix 8 _ _ (lift_low_byte s a) _ hu]
+  exact ⟨hw,ho,hs,ht⟩
+
+/-- Recover the exact raw odd clock from the block time and two low parameter bits. -/
+theorem odd_time_from_block (n : ℕ) :
+    lowIndex (cancelLowest^[4*(n+1)] 71) =
+      blockTime n+rankOffset (blockState n).1 (blockState n).2 := by
+  let j := rankOffset (blockState n).1 (blockState n).2
+  let k := blockTime n+j
+  obtain ⟨hc,ho,_,_⟩ := offset_local (blockState n).1 (blockState n).2
+  have hcnt : oddCount CL7 71 k=4*(n+1) := by
+    dsimp only [k]
+    rw [count_add,odd_identity,reaches_block]
+    change stateOffset (blockState n).1+oddCount CL7 (lift (blockState n)) j=2 at hc
+    omega
+  have hodd : (CL7^[k] 71)%2=1 := by
+    dsimp only [k]; rw [Nat.add_comm,Function.iterate_add_apply,reaches_block]; exact ho
+  have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hodd)]
+  have horb := cancellation_orbit k
+  rw [hcnt] at horb
+  rw [horb,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+
+/-- For positive n the odd clock trails block n by between two and seven
+raw steps. This bound is independent of n. -/
+theorem odd_time_window (n : ℕ) (hn : 0<n) :
+    let t := lowIndex (cancelLowest^[4*n] 71)
+    t+2 ≤ blockTime n ∧ blockTime n ≤ t+7 := by
+  obtain ⟨j,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
+  obtain ⟨_,_,hl,hu⟩ := offset_local (blockState j).1 (blockState j).2
+  change rankOffset (blockState j).1 (blockState j).2+2 ≤ step3Steps (blockState j) at hl
+  change step3Steps (blockState j) ≤ rankOffset (blockState j).1 (blockState j).2+7 at hu
+  dsimp only
+  rw [odd_time_from_block,blockTime]
+  omega
+
+/-- Compare the two consecutive n-block windows at a doubling. The
+second half's deficit of short blocks accounts for the raw timing
+error up to a bounded correction, uniformly at every positive length. -/
+theorem doubled_time_discrepancy (n : ℕ) (hn : 0<n) :
+    let t := lowIndex (cancelLowest^[4*n] 71)
+    let u := lowIndex (cancelLowest^[4*(2*n)] 71)
+    let first := fastCount n
+    let second := digitShorts n (boundaryAt n)
+    u+4*second ≤ 2*t+4*first+9 ∧ 2*t+4*first ≤ u+4*second+6 := by
+  obtain ⟨h₁,h₂⟩ := odd_time_window n hn
+  obtain ⟨h₃,h₄⟩ := odd_time_window (2*n) (by omega)
+  have hn₁ := time_identity n
+  have hn₂ := time_identity (2*n)
+  rw [← fastCount_eq_shortCount] at hn₁ hn₂
+  have hc := shorts_from_71 n n
+  rw [show n+n=2*n by omega] at hc
+  dsimp only
+  omega
+
+/-- A direct block-count test for the dyadic odd-clock error. -/
+theorem dyadic_discrepancy (e : ℕ) :
+    let n := (2:ℕ)^e
+    let second := digitShorts n (boundaryAt n)
+    dyadicOddTime (e+3)+4*second ≤ 2*dyadicOddTime (e+2)+4*fastCount n+9 ∧
+    2*dyadicOddTime (e+2)+4*fastCount n ≤ dyadicOddTime (e+3)+4*second+6 := by
+  have h := doubled_time_discrepancy (2^e) (by positivity)
+  unfold dyadicOddTime
+  rw [show (2:ℕ)^(e+2)=4*2^e by rw [pow_add]; ring,
+    show (2:ℕ)^(e+3)=4*(2*2^e) by rw [pow_add]; ring]
+  exact h
+
+/-- The first three signed doubling errors are exactly 203, 147, -234. -/
+theorem exact_first_drifts :
+    dyadicOddTime 16=2*dyadicOddTime 15+203 ∧ dyadicOddTime 17=2*dyadicOddTime 16+147 ∧
+    dyadicOddTime 18+234=2*dyadicOddTime 17 := by
+  obtain ⟨a,b,c,d⟩ := exact_odd_checkpoints
+  omega
+
+private theorem combine_drift_groups (t : ℕ → ℕ)
+    (initial : t 16=2*t 15+203 ∧ t 17=2*t 16+147 ∧ t 18+234=2*t 17)
+    (later : ∀ b r : ℕ, 1≤b → r<3 → let e := 13+3*b+r
+      t (e+3)≤2*t (e+2)+512*4^b) :
+    ∀ b r : ℕ, r<3 → let e := 15+3*b+r
+      t (e+1)≤2*t e+512*4^b := by
+  intro b r hr
+  by_cases hb : b=0
+  · subst b
+    obtain ⟨hx,hy,hz⟩ := initial
+    rcases (show r=0 ∨ r=1 ∨ r=2 by omega) with h₀|h₁|h₂
+    · subst r; change t 16≤2*t 15+512; omega
+    · subst r; change t 17≤2*t 16+512; omega
+    · subst r; change t 18≤2*t 17+512; omega
+  · let e := 13+3*b+r
+    dsimp only
+    rw [show 15+3*b+r=e+2 by dsimp [e]; omega,show e+2+1=e+3 by omega]
+    exact later b r (by omega) hr
+
+/-- The first group is discharged. At every later scale only a deficit
+of short blocks in the second half relative to the first needs control. -/
+theorem density_of_half_deficits
+    (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
+      4*fastCount n+9 ≤ 4*digitShorts n (boundaryAt n)+512*4^b) : Collatz.S.S0102 := by
+  apply density_of_dyadic_drift
+  apply combine_drift_groups dyadicOddTime exact_first_drifts
+  intro b r hb hr
+  let e := 13+3*b+r
+  let n := (2:ℕ)^e
+  have combine (u t f s z : ℕ) (ha : u+4*s ≤ 2*t+4*f+9) (hb : 4*f+9 ≤ 4*s+z) :
+      u ≤ 2*t+z := by omega
+  exact combine (dyadicOddTime (e+3)) (dyadicOddTime (e+2)) (fastCount n)
+    (digitShorts n (boundaryAt n)) (512*4^b) (dyadic_discrepancy e).1 (h b r hb hr)
+
+/-- The three additional dyadic block counts certify every prefix up
+to 871100, including the interval past the last evaluated block. -/
+theorem density_through_871100 {k : ℕ} (hk : 3≤k) (hend : k≤871100) :
+    11*k ≤ 20*oddCount CL7 71 k := by
+  by_cases hsmall : k≤109900
+  · exact initial_density hk hsmall
+  obtain ⟨i,hi,hj⟩ := locate_block hk
+  by_cases hlarge : 65536 ≤ i
+  · apply density_from_accumulated_count ((blockTime_mono hlarge).trans hi)
+    rw [checkpoint_16]
+    omega
+  have seed := time_identity 8192
+  rw [← fastCount_eq_shortCount,fast_count_8192] at seed
+  have hlo : 8192 ≤ i := by
+    by_contra! h
+    have := blockTime_mono (show i+1 ≤ 8192 by omega)
+    omega
+  apply density_inside_block hi hj
+  by_cases h₁ : i ≤ 16384
+  · apply interpolate_fastCount hlo h₁
+    rw [fast_count_8192,checkpoint_14]; decide
+  by_cases h₂ : i ≤ 32768
+  · apply interpolate_fastCount (show 16384 ≤ i by omega) h₂
+    rw [checkpoint_14,checkpoint_15]; decide
+  · apply interpolate_fastCount (show 32768 ≤ i by omega) (show i ≤ 65536 by omega)
+    rw [checkpoint_15,checkpoint_16]; decide
+
+/-! Sparse tests for uniform discrepancy estimates. -/
+
+private theorem short_train (n a : ℕ) :
+    digitStep^[n] (2^(n+1)*a) = 2*(clMul 7)^[n] a ∧
+    digitShorts n (2^(n+1)*a)=n := by
+  induction n generalizing a with
+  | zero => simp [digitShorts]
+  | succ n ih =>
+    have hshift : (2:ℕ)^(n+1+1)*a=4*(2^n*a) := by ring
+    have hstep : digitStep (4*(2^n*a))=2^(n+1)*clMul 7 a := by
+      rw [digitStep,ite_eq_left (by omega),show 4*(2^n*a)/4=2^n*a by omega,
+        clMul_pow_two,pow_succ',Nat.mul_assoc]
+    rw [hshift,Function.iterate_succ_apply,digitShorts,hstep,ite_eq_left (by omega),
+      (ih (clMul 7 a)).1,(ih (clMul 7 a)).2,Function.iterate_succ_apply]
+    omega
+
+private theorem long_shadow_two (n a : ℕ) :
+    let z := 2 ^^^ (2^(2*n+1)*a)
+    digitShorts n z=0 ∧ digitStep^[n] z=2 ^^^ (2*(clMul 7)^[n] a) := by
+  have ht (m : ℕ) : digitStep^[m] 2=2 := by
+    induction m with
+    | zero => rfl
+    | succ m ih => rw [Function.iterate_succ_apply',ih]; decide +kernel
+  have hc (m : ℕ) : digitShorts m 2=0 := by
+    induction m with
+    | zero => rfl
+    | succ m ih => simpa only [digitShorts,show (2:ℕ)%4 ≠ 0 by decide,
+        ↓reduceIte,Nat.zero_add,show digitStep 2=2 by decide +kernel] using ih
+  have hbits := shorts_cost n 2
+  rw [hc,Nat.zero_add] at hbits
+  have he := digit_tail_transport n 2 1 a (by decide)
+  rw [hbits,ht] at he
+  exact ⟨(shorts_mod (k := 2*n) le_rfl
+    (discard_high (a := 2) (b := a) (by omega : 2*n≤2*n+1))).trans (hc n),he⟩
+
+/-- A three-monomial digit word forces the maximal possible deficit:
+all q blocks of the first half are short, none of the next q is short,
+and the following block is short. This holds at every dyadic scale. -/
+theorem three_bit_extremal (e : ℕ) :
+    let q := (2:ℕ)^e
+    let z := 2^(q+1)*(1 ^^^ 2^q ^^^ 2^(2*q))
+    digitShorts q z=q ∧ digitShorts q (digitStep^[q] z)=0 ∧
+    (digitStep^[2*q] z)%4=0 := by
+  let q := (2:ℕ)^e
+  let a := (clMul 7)^[q] 1
+  have hq : 0<q := by dsimp [q]; positivity
+  have ha : a=1 ^^^ 2^q ^^^ 2^(2*q) := by simp only [a,q,seven_iter_pow_two,Nat.mul_one]
+  dsimp only
+  rw [← show (clMul 7)^[2^e] 1=1 ^^^ 2^(2^e) ^^^ 2^(2*2^e) by exact ha]
+  obtain ⟨ht,hc⟩ := short_train q a
+  let b := 1 ^^^ 2^(2*q)
+  have hp : 2^(e+1)=2*q := pow_succ' 2 e
+  have he : 2*(clMul 7)^[q] a=2 ^^^ (2^(2*q+1)*b) := by
+    dsimp only [a,b]
+    rw [← Function.iterate_add_apply,show q+q=2^(e+1) by omega,seven_iter_pow_two,hp]
+    rw [pow_mul_xor (2*q+1) 1 (2^(2*q))]
+    simp only [Nat.mul_one,two_mul_xor,pow_succ' 2 (2*q)]
+    rw [show 2*(2*q)=2*q+2*q by omega,pow_add]; ac_rfl
+  have hlong := long_shadow_two q b
+  have hb : b%2=1 := by
+    dsimp only [b]
+    have hp' := pow_succ' 2 (2*q-1)
+    rw [show 2*q-1+1=2*q by omega] at hp'
+    rw [mod_two_xor,hp',ite_eq_right (by omega)]
+  have hpar := seven_iter_parity q b
+  have hlast : (2 ^^^ (2*(clMul 7)^[q] b))%4=0 := by
+    rw [show (4:ℕ)=2^2 by decide,Nat.xor_mod_two_pow]
+    have hh : 2*(clMul 7)^[q] b%2^2=2 := by omega
+    rw [hh]; decide
+  change digitShorts q (2^(q+1)*a)=q ∧ _
+  refine ⟨hc,?_,?_⟩
+  · change digitShorts q (digitStep^[q] (2^(q+1)*a))=0
+    rw [ht,he]; exact hlong.1
+  · change (digitStep^[2*q] (2^(q+1)*a))%4=0
+    rw [show 2*q=q+q by omega,Function.iterate_add_apply,ht,he,hlong.2]; exact hlast
+
+/-! A finite test on two monomials for each dyadic scale. -/
+
+/-- Run the one-bit input at position q+2 through its first q short blocks. -/
+def paddedWord (q : ℕ) := digitStep^[q] (2^(q+2))
+
+private theorem paddedWord_pow (e : ℕ) : let q := (2:ℕ)^e
+    paddedWord q = 4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) := by
+  let q := (2:ℕ)^e
+  have ht := (short_train q 2).1
+  rw [← pow_succ] at ht
+  have h (k : ℕ) : 2*(2^k*2)=2^(k+2) := by rw [pow_add]; ring
+  rw [show (clMul 7)^[q] 2 = 2 ^^^ 2^q*2 ^^^ 2^(2*q)*2 by exact seven_iter_pow_two e 2,
+    two_mul_xor,two_mul_xor,h,h] at ht
+  exact ht
+
+private theorem two_bit_trace {n a b p t : ℕ} (ht : 0<t) (hd : a ^^^ b=2^p ^^^ 2^(p+t)) :
+    (∀ j≤n, (digitStep^[j] a)%4=(digitStep^[j] b)%4) ↔ bitsUsed n a+2≤p := by
+  let k := bitsUsed n a+2
+  rw [digit_prefix_iff,← low_bits_eq,hd]
+  change (2^k ∣ (2^p ^^^ 2^(p+t))) ↔ k≤p
+  constructor
+  · intro hh
+    by_contra! hlt
+    have hc := (Nat.pow_dvd_pow 2 (show p+1≤k by omega)).trans hh
+    rw [Nat.dvd_iff_mod_eq_zero,Nat.xor_mod_two_pow,
+      Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 (show p+1≤p+t by omega)),xor_zero,
+      Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide : 1<2) (Nat.lt_succ_self p))] at hc
+    exact (Nat.ne_of_gt (by positivity)) hc
+  · intro hk
+    rw [Nat.dvd_iff_mod_eq_zero,Nat.xor_mod_two_pow,Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 hk),
+      Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 (show k≤p+t by omega)),xor_zero]
+
+/-- Two explicit one-bit inputs, after q and 2q warmup blocks, agree through
+digit n precisely when the orbit from 71 consumed at most q input bits. -/
+theorem paired_monomial_trace (e n : ℕ) : let q := (2:ℕ)^e
+    (∀ j≤n, (digitStep^[j] (paddedWord q))%4=(digitStep^[j] (paddedWord (2*q)))%4) ↔
+    2*n≤q+fastCount n := by
+  let q := (2:ℕ)^e
+  have hq : 0<q := by dsimp [q]; positivity
+  let u := paddedWord q
+  let v := paddedWord (2*q)
+  have hu : u=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) := paddedWord_pow e
+  have hv := paddedWord_pow (e+1)
+  change paddedWord (2^(e+1))=_ at hv
+  simp only [pow_succ' 2 e] at hv
+  have hv' : v=4 ^^^ 2^(2*q+2) ^^^ 2^(4*q+2) := by
+    convert hv using 1
+    dsimp only [v,q]
+    congr 2
+    omega
+  have du : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
+    rw [hu,S0018Aux.xor_assoc,← S0018Aux.xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+      show 2*q+2=q+2+q by omega]
+  have dv : 4 ^^^ v=2^(2*q+2) ^^^ 2^(2*q+2+2*q) := by
+    rw [hv',S0018Aux.xor_assoc,← S0018Aux.xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+      show 4*q+2=2*q+2+2*q by omega]
+  have dvu : v ^^^ u=2^(q+2) ^^^ 2^(q+2+3*q) := by
+    rw [hu,hv',show q+2+3*q=4*q+2 by omega]
+    calc
+      _ = ((4 ^^^ 4) ^^^ (2^(2*q+2) ^^^ 2^(2*q+2))) ^^^ (2^(q+2) ^^^ 2^(4*q+2)) := by ac_rfl
+      _ = _ := by simp only [S0018Aux.xor_self,zero_xor]
+  have a := two_bit_trace (n := n) hq du
+  have b := two_bit_trace (n := n) (by omega : 0<2*q) dv
+  have c := two_bit_trace (n := n) (by omega : 0<3*q) dvu
+  have d := two_bit_trace (n := n) (by omega : 0<2*q)
+    (show v ^^^ 4=2^(2*q+2) ^^^ 2^(2*q+2+2*q) by rw [S0018Aux.xor_comm v 4]; exact dv)
+  have hc := bitsUsed_orbit n 0
+  change bitsUsed n 4+fastCount (0+n)=2*n+0 at hc
+  rw [Nat.zero_add,Nat.add_zero] at hc
+  change (∀ j≤n, (digitStep^[j] u)%4=(digitStep^[j] v)%4) ↔ _
+  constructor
+  · intro h
+    have hvu := c.mp (fun j hj => (h j hj).symm)
+    have hvfour := d.mpr (by omega)
+    have hfouru := a.mp (fun j hj => (hvfour j hj).symm.trans (h j hj).symm)
+    omega
+  · intro h
+    change 2*n≤q+fastCount n at h
+    have hfouru := a.mpr (by omega)
+    have hfourv := b.mpr (by omega)
+    exact fun j hj => (hfouru j hj).symm.trans (hfourv j hj)
+
+/-- Agreement for 19t+1 digits after warming up inputs at positions
+32t+2 and 64t+2 by 32t and 64t blocks respectively would settle S0102,
+provided it holds at every sufficiently large power of two t. -/
+theorem density_of_paired_monomials
+    (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
+      ∀ j≤19*t, (digitStep^[j] (paddedWord (32*t)))%4 =
+        (digitStep^[j] (paddedWord (64*t)))%4) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  have checkpoint (e : ℕ) (he : E≤e) : 6*2^e≤fastCount (19*2^e) := by
+    let t := (2:ℕ)^e
+    have hs := paired_monomial_trace (e+5) (19*t)
+    dsimp only at hs
+    rw [show (2:ℕ)^(e+5)=32*t by dsimp only [t]; rw [pow_add]; ring,
+      show 2*(32*t)=64*t by omega] at hs
+    have hh := hs.mp (hE e he)
+    change 6*t≤fastCount (19*t)
+    omega
+  let M := max E 4
+  refine density_of_eventual_fastCount ⟨19*2^M,fun i hi => ?_⟩
+  let e := Nat.log 2 (i/19)
+  have ha : 0<(2:ℕ)^M := by positivity
+  have lo : 2^e ≤ i/19 := Nat.pow_log_le_self _ (by omega)
+  have up : i/19<2^(e+1) := Nat.lt_pow_succ_log_self (by decide) _
+  have hge : M≤e := by
+    by_contra! hh
+    have := Nat.pow_le_pow_right (by decide : 0<2) (show e+1≤M by omega)
+    omega
+  have h₁ := checkpoint e ((le_max_left E 4).trans hge)
+  have h₂ := checkpoint (e+1) (by have := le_max_left E 4; omega)
+  have h₃ : 16≤(2:ℕ)^e := Nat.pow_le_pow_right (by decide : 0<2) ((le_max_right E 4).trans hge)
+  rw [pow_succ'] at up h₂
+  exact interpolate_fastCount (show 19*2^e ≤ i by omega) (show i≤19*(2*2^e) by omega) (by omega)
+
+private def nineteenCount (e : ℕ) : ℕ :=
+  let (v,x) := dyadicBlocks (e+4) 4
+  let (w,y) := dyadicBlocks (e+1) v
+  x+y+(dyadicBlocks e w).2
+
+private theorem nineteenCount_spec (e : ℕ) : nineteenCount e=fastCount (19*2^e) := by
+  let t := (2:ℕ)^e
+  have hs (m : ℕ) : digitShorts m 4=fastCount m := by
+    have h := shorts_from_71 m 0
+    simpa only [show boundaryAt 0=4 by decide,show fastCount 0=0 by rfl,
+      Nat.zero_add,Nat.add_zero] using h
+  rw [← hs]
+  simp only [nineteenCount,dyadicBlocks_spec]
+  rw [show (2:ℕ)^(e+4)=16*t by dsimp [t]; rw [pow_add]; ring,
+    show (2:ℕ)^(e+1)=2*t by exact pow_succ' 2 e]
+  rw [show 19*2^e=(16*t+2*t)+t by dsimp [t]; ring,digitShorts_add,digitShorts_add]
+  rw [Nat.add_comm (16*t) (2*t),Function.iterate_add_apply]
+
+set_option maxRecDepth 2048 in
+private theorem early_nineteen : ∀ e : Fin 12, 6*2^e.val≤nineteenCount e.val := by decide +kernel
+
+set_option maxRecDepth 2048 in
+private theorem nineteen_twelve : nineteenCount 12=25750 := by decide +kernel
+
+/-- The required agreement of both one-bit inputs holds at each of the first 13 scales. -/
+theorem initial_monomial_agreements (e : ℕ) (he : e≤12) : let t := (2:ℕ)^e
+    ∀ j≤19*t, (digitStep^[j] (paddedWord (32*t)))%4=(digitStep^[j] (paddedWord (64*t)))%4 := by
+  let t := (2:ℕ)^e
+  have hn : 6*2^e≤nineteenCount e := by
+    rcases Nat.lt_or_eq_of_le he with h|rfl
+    · exact early_nineteen ⟨e,h⟩
+    · rw [nineteen_twelve]; decide
+  rw [nineteenCount_spec] at hn
+  have hs := paired_monomial_trace (e+5) (19*t)
+  dsimp only at hs
+  rw [show (2:ℕ)^(e+5)=32*t by dsimp only [t]; rw [pow_add]; ring,
+    show 2*(32*t)=64*t by omega] at hs
+  exact hs.mpr (by change 6*t≤fastCount (19*t) at hn; omega)
+
+/-- The last monomial checkpoint extends the contiguous raw certificate past one million. -/
+theorem density_through_1029940 {k : ℕ} (hk : 3≤k) (hend : k≤1029940) :
+    11*k≤20*oddCount CL7 71 k := by
+  by_cases hs : k≤871100
+  · exact density_through_871100 hk hs
+  have hf : fastCount 77824=25750 := (nineteenCount_spec 12).symm.trans nineteen_twelve
+  have ht := time_identity 77824
+  rw [← fastCount_eq_shortCount,hf] at ht
+  apply density_from_accumulated_count (show blockTime 77824≤k by omega)
+  rw [hf]; omega
+
+private theorem padded_height (q : ℕ) :
+    0<paddedWord q ∧ Nat.log 2 (paddedWord q)=2*q+2 := by
+  let z := (2:ℕ)^(q+2)
+  have hs := (short_train q 2).2
+  rw [← pow_succ] at hs
+  change digitShorts q z=q at hs
+  have cost := shorts_cost q z
+  have hstart := height_and_cost q z (by dsimp [z]; positivity)
+  change 0<paddedWord q ∧ Nat.log 2 (paddedWord q)+bitsUsed q z=Nat.log 2 z+2*q at hstart
+  have hz : Nat.log 2 z=q+2 := Nat.log_eq_of_pow_le_of_lt_pow le_rfl
+    (Nat.pow_lt_pow_right (by decide : 1<2) (Nat.lt_succ_self _))
+  exact ⟨hstart.1,by omega⟩
+
+/-- The count test can be read from a single monomial at a single time.
+Its degree at the end of the warmup is exactly 2q+2. -/
+theorem monomial_endpoint (e n : ℕ) : let q := (2:ℕ)^e
+    2*n≤q+fastCount n ↔ 2^(2*n+q+2)≤digitStep^[q+n] (2^(q+2)) := by
+  let q := (2:ℕ)^e
+  let z := (2:ℕ)^(q+2)
+  let u := paddedWord q
+  have hq : 0<q := by dsimp [q]; positivity
+  have hu := paddedWord_pow e
+  change u=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) at hu
+  have hd : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
+    rw [hu,S0018Aux.xor_assoc,← S0018Aux.xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+      show 2*q+2=q+2+q by omega]
+  have h₄ := two_bit_trace (n := n) hq hd
+  have hu₄ := two_bit_trace (n := n) hq
+    (show u ^^^ 4=2^(q+2) ^^^ 2^(q+2+q) by rw [S0018Aux.xor_comm u 4]; exact hd)
+  obtain ⟨hpos,hdeg⟩ := padded_height q
+  change Nat.log 2 u=2*q+2 at hdeg
+  have hfinish := height_and_cost n u hpos
+  have hc := bitsUsed_orbit n 0
+  change bitsUsed n 4+fastCount (0+n)=2*n+0 at hc
+  rw [Nat.zero_add,Nat.add_zero] at hc
+  change 2*n≤q+fastCount n ↔ 2^(2*n+q+2)≤digitStep^[q+n] z
+  rw [Nat.add_comm q n,Function.iterate_add_apply]
+  change _ ↔ 2^(2*n+q+2)≤digitStep^[n] u
+  rw [← Nat.le_log_iff_pow_le (by decide) hfinish.1.ne']
+  constructor
+  · intro hh
+    have ha := h₄.mpr (by omega)
+    have := hu₄.mp (fun j hj => (ha j hj).symm)
+    omega
+  · intro hh
+    have ha := hu₄.mpr (by omega)
+    have := h₄.mp (fun j hj => (ha j hj).symm)
+    omega
+
+private theorem monomial_at_scale (e : ℕ) : let t := (2:ℕ)^e
+    (∀ j≤19*t, (digitStep^[j] (paddedWord (32*t)))%4=(digitStep^[j] (paddedWord (64*t)))%4) ↔
+      2^(70*t+2)≤digitStep^[51*t] (2^(32*t+2)) := by
+  let t := (2:ℕ)^e
+  have ha := paired_monomial_trace (e+5) (19*t)
+  have hb := monomial_endpoint (e+5) (19*t)
+  dsimp only at ha hb
+  have hq : (2:ℕ)^(e+5)=32*t := by dsimp [t]; rw [pow_add]; ring
+  rw [hq,show 2*(32*t)=64*t by omega] at ha
+  rw [hq,show 2*(19*t)+32*t+2=70*t+2 by omega,show 32*t+19*t=51*t by omega] at hb
+  exact ha.trans hb
+
+/-- A single high bit, one endpoint, no history or count in the hypothesis. -/
+theorem density_of_monomial_endpoints
+    (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
+      2^(70*t+2)≤digitStep^[51*t] (2^(32*t+2))) : Collatz.S.S0102 := by
+  obtain ⟨E,hE⟩ := h
+  exact density_of_paired_monomials ⟨E,fun e he => (monomial_at_scale e).mpr (hE e he)⟩
+
+/-- The endpoint bound already holds at the first thirteen scales. -/
+theorem initial_monomial_endpoints (e : ℕ) (he : e≤12) : let t := (2:ℕ)^e
+    2^(70*t+2)≤digitStep^[51*t] (2^(32*t+2)) :=
+  (monomial_at_scale e).mp (initial_monomial_agreements e he)
+
+/-- With twice as much padding as the observation length, no agreement
+hypothesis is needed. The monomial's excess degree reads out the short count. -/
+def monomialHeight (n : ℕ) := Nat.log 2 (digitStep^[3*n] (2^(2*n+2)))
+
+theorem monomialHeight_eq (e : ℕ) : let n := (2:ℕ)^e
+    monomialHeight n=4*n+2+fastCount n := by
+  let n := (2:ℕ)^e
+  let u := paddedWord (2*n)
+  have hu := paddedWord_pow (e+1)
+  dsimp only at hu
+  rw [show (2:ℕ)^(e+1)=2*n by exact pow_succ' 2 e] at hu
+  have hc := shorts_cost n 4
+  have hd : 4 ^^^ u = 2^(2*n+2) ^^^ 2^(2*n+2+2*n) := by
+    dsimp only [u]
+    rw [hu,S0018Aux.xor_assoc,← S0018Aux.xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+      show 2*(2*n)+2=2*n+2+2*n by omega]
+  have hist := (two_bit_trace (n := n) (by dsimp [n]; positivity : 0<2*n) hd).mpr (by omega)
+  have hs := shorts_of_history n 4 u (fun j hj => hist j hj.le)
+  have h₀ := shorts_from_71 n 0
+  change digitShorts n 4+0=fastCount (0+n) at h₀
+  rw [Nat.add_zero,Nat.zero_add] at h₀
+  obtain ⟨hp,hdegree⟩ := padded_height (2*n)
+  change Nat.log 2 u=2*(2*n)+2 at hdegree
+  have hh := (height_and_cost n u hp).2
+  have hcost := shorts_cost n u
+  change monomialHeight n=_
+  rw [monomialHeight,show 3*n=n+2*n by omega,Function.iterate_add_apply]
+  change Nat.log 2 (digitStep^[n] u)=4*n+2+fastCount n
+  omega
+
+/-- A lower bound on the height after doubling the observation scale suffices.
+Both inputs are monomials and there is no odd-clock or orbit count in the test. -/
+theorem density_of_monomial_doublings
+    (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
+      8*monomialHeight n+1≤4*monomialHeight (2*n)+512*4^b) : Collatz.S.S0102 := by
+  apply density_of_half_deficits
+  intro b r hb hr
+  let e := 13+3*b+r
+  let n := (2:ℕ)^e
+  have ha := monomialHeight_eq e
+  have hc := monomialHeight_eq (e+1)
+  dsimp only at hc
+  rw [show (2:ℕ)^(e+1)=2*n by exact pow_succ' 2 e] at hc
+  have hs := shorts_from_71 n n
+  rw [show n+n=2*n by omega] at hs
+  have hd := h b r hb hr
+  change monomialHeight n=4*n+2+fastCount n at ha
+  change 8*monomialHeight n+1≤4*monomialHeight (2*n)+512*4^b at hd
+  change 4*fastCount n+9≤4*digitShorts n (boundaryAt n)+512*4^b
+  omega
+
+/-- At the very endpoint in the open test, the excess over degree 64t
+is already at least square-root order for every scale, with no hypothesis. -/
+theorem monomial_endpoint_uniform (e : ℕ) : let t := (2:ℕ)^e
+    let d := Nat.log 2 (digitStep^[51*t] (2^(32*t+2)))
+    64*t+2≤d ∧ 128*t≤5*(d+2-64*t)^2 := by
+  let t := (2:ℕ)^e
+  let z := (2:ℕ)^(32*t+2)
+  let v := digitStep^[48*t] z
+  let d := Nat.log 2 (digitStep^[51*t] z)
+  have ht := monomialHeight_eq (e+4)
+  dsimp only at ht
+  rw [show (2:ℕ)^(e+4)=16*t by dsimp [t]; rw [pow_add]; ring, monomialHeight,
+    show 3*(16*t)=48*t by omega,show 2*(16*t)=32*t by omega,
+    show 4*(16*t)=64*t by omega] at ht
+  change Nat.log 2 v=64*t+2+fastCount (16*t) at ht
+  have hv : 0<v := (height_and_cost (48*t) z (by dsimp [z]; positivity)).1
+  have tail := (height_and_cost (3*t) v hv).2
+  have cost := shorts_cost (3*t) v
+  have hd : d=Nat.log 2 (digitStep^[3*t] v) := by
+    dsimp only [d,v]; rw [← Function.iterate_add_apply,show 3*t+48*t=51*t by omega]
+  have hs := four_prefix_clock (16*t)
+  have hlo : 64*t+2+fastCount (16*t)≤d := by omega
+  have hsq := Nat.pow_le_pow_left (show fastCount (16*t)+4≤d+2-64*t by omega) 2
+  change 64*t+2≤d ∧ 128*t≤5*(d+2-64*t)^2
+  refine ⟨by omega,?_⟩
+  nlinarith only [hs,hsq,Nat.zero_le (fastCount (16*t))]
+
+/-- The excess over degree 64t+2 does not simply double: it grows from
+6 to 14, but the next value is 27. These are actual monomial iterates. -/
+theorem first_monomial_heights :
+    Nat.log 2 (digitStep^[51] (2^34))=72 ∧ Nat.log 2 (digitStep^[102] (2^66))=144 ∧
+    Nat.log 2 (digitStep^[204] (2^130))=285 := by decide +kernel
+
+/-- Squaring a binary polynomial inserts a zero between consecutive bit positions. -/
+def squareBits (v : ℕ) : ℕ :=
+  if v=0 then 0 else v%2 ^^^ (4*squareBits (v/2))
+termination_by v
+decreasing_by omega
+
+private theorem squareBits_eq (v : ℕ) : squareBits v=v%2 ^^^ (4*squareBits (v/2)) := by
+  by_cases hv : v=0
+  · subst v; simp [squareBits]
+  · conv_lhs => unfold squareBits
+    rw [ite_eq_right hv]
+
+private theorem squareBits_xor (a b : ℕ) : squareBits (a ^^^ b)=squareBits a ^^^ squareBits b := by
+  induction s : a+b using Nat.strong_induction_on generalizing a b with
+  | ind s ih =>
+    by_cases h : a=0 ∧ b=0
+    · obtain ⟨rfl,rfl⟩ := h; decide +kernel
+    rw [squareBits_eq (a ^^^ b), squareBits_eq a, squareBits_eq b,div_two_xor,
+      ih (a/2+b/2) (by omega) (a/2) (b/2) rfl,four_mul_xor]
+    rw [show (a ^^^ b)%2=a%2 ^^^ (b%2) by change (a ^^^ b)%2^1=a%2^1 ^^^ (b%2^1); exact Nat.xor_mod_two_pow,xor_four]
+
+private theorem squareBits_shift (k v : ℕ) : squareBits (2^k*v)=2^(2*k)*squareBits v := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [pow_succ' 2 k,Nat.mul_assoc,squareBits_eq (2*(2^k*v)),show 2*(2^k*v)%2=0 by omega,
+      show 2*(2^k*v)/2=2^k*v by omega,zero_xor,ih,show 2*(k+1)=2+2*k by omega,pow_add]
+    ring
+
+private theorem squareBits_seven (v : ℕ) : squareBits (clMul 7 v)=(clMul 7)^[2] (squareBits v) := by
+  rw [clMul_seven,squareBits_xor,squareBits_xor,
+    show (clMul 7)^[2] (squareBits v)=squareBits v ^^^ 4*squareBits v ^^^ 16*squareBits v from seven_iter_pow_two 1 _,
+    show squareBits (2*v)=4*squareBits v from squareBits_shift 1 v,
+    show squareBits (4*v)=16*squareBits v from squareBits_shift 2 v]
+
+private def squareCorrection (r z : ℕ) := if r%4=2 then 2*z ^^^ 3 else z
+
+private theorem squareCorrection_tail (r z k a : ℕ) :
+    squareCorrection r (z ^^^ (2^k*a))=squareCorrection r z ^^^
+      (2^(k+(if r%4=2 then 1 else 0))*a) := by
+  by_cases h : r%4=2
+  · simp only [squareCorrection,h,↓reduceIte,two_mul_xor,pow_succ',Nat.mul_assoc]
+    ac_rfl
+  · simp [squareCorrection,h]
+
+/-- Two fine steps commute with Frobenius squaring on three low digits.
+On the exceptional digit 2 they append one bit and XOR the low mask 3. -/
+theorem squareBits_two_steps (v : ℕ) : digitStep^[2] (squareBits v)=
+    if v%4=2 then 2*squareBits (digitStep v) ^^^ 3 else squareBits (digitStep v) := by
+  let r := v%8
+  let a := v/8
+  have hv : r ^^^ (2^3*a)=v := split_low_bits v 3
+  have localCase : ∀ d : Fin 8, digitStep^[2] (squareBits d.val)=
+        squareCorrection d.val (squareBits (digitStep d.val)) ∧ bitsUsed 1 d.val≤2 ∧
+        bitsUsed 2 (squareBits d.val)+(2*(3-bitsUsed 1 d.val)+(if d.val%4=2 then 1 else 0))=6 := by
+    decide +kernel
+  obtain ⟨hl,hb,hw⟩ := localCase ⟨r,Nat.mod_lt v (by decide)⟩
+  let k := 3-bitsUsed 1 r
+  let s := 2*k+(if r%4=2 then 1 else 0)
+  change bitsUsed 1 r≤2 at hb
+  change bitsUsed 2 (squareBits r)+s=6 at hw
+  change digitStep^[2] (squareBits r)=squareCorrection r (squareBits (digitStep r)) at hl
+  have hk : bitsUsed 1 r+k=3 := by dsimp [k]; omega
+  have hs := digit_tail_transport 1 r k a (by dsimp [k]; omega)
+  rw [hk,hv] at hs
+  change digitStep v=digitStep r ^^^ (2^k*clMul 7 a) at hs
+  have hu : squareBits r ^^^ (2^6*squareBits a)=squareBits v := by
+    conv_rhs => rw [← hv,squareBits_xor,squareBits_shift]
+  have ht := digit_tail_transport 2 (squareBits r) s (squareBits a)
+    (by dsimp [s,k]; split <;> omega)
+  rw [hw,hu,hl] at ht
+  have hr : v%4=r%4 := by dsimp [r]; omega
+  change digitStep^[2] (squareBits v)=squareCorrection v (squareBits (digitStep v))
+  rw [show squareCorrection v=squareCorrection r by funext z; simp only [squareCorrection,hr],
+    hs,squareBits_xor,squareBits_shift,squareBits_seven,squareCorrection_tail]
+  exact ht
+
 end Collatz.P.S0102Aux
