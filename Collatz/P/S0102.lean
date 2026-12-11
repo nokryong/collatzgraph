@@ -183,8 +183,7 @@ private theorem wordAt_succ (i : ℕ) : wordAt (i + 1) = wordStep (wordAt i) := 
 private theorem wordAt_injective : Function.Injective wordAt :=
   pack_injective.comp step2_iter_injective
 
-/-! At a fast step, insert a low bit before applying the same linear rule.
-This identifies the next fast step with a first return in a single linear orbit. -/
+/-! A fast step inserts a bit before the linear update. -/
 
 theorem fast_as_linear {u : ℕ} (h : u % 4 = 2) :
     wordStep u = linear (2 * (u + 1)) := by
@@ -305,8 +304,7 @@ private theorem clMul_iter_odd (t : ℕ) : ((clMul 7)^[t] 1) % 2 = 1 := by
     have ha : a % 2 = 1 := ih
     simp [ha, show (2*a)%2 = 0 by omega, show (4*a)%2 = 0 by omega]
 
-/-- Arbitrarily long waits can occur even immediately after a fast step
-from a different seed. Thus a uniform bound on individual gaps is unavailable. -/
+/-- Other seeds can have arbitrarily long waits immediately after a fast step. -/
 theorem long_first_return_family (n : ℕ) :
     ∃ u : ℕ, u % 4 = 2 ∧
       (∀ j, 0 < j → j < 3*n+3 → (linear^[j] (2*(u+1))) % 4 ≠ 2) ∧
@@ -450,8 +448,7 @@ private theorem top_shift_unique {u a b : ℕ}
     exact Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
-/-- The particular family of long-return witnesses above does not occur
-as a fast-step input on the orbit of 71 after its initial six macrosteps. -/
+/-- After six steps, 71 avoids this family of long waits. -/
 theorem excludes_trail_inputs {i : ℕ} (hi : 6 ≤ i) (n : ℕ) :
     wordAt i ≠ 2+4*trailWord (n+1) := by
   intro h
@@ -754,8 +751,7 @@ theorem interpolate_fastCount {a i b : ℕ} (hi : a ≤ i) (hj : i ≤ b)
   rw [show i+(b-i) = b by omega] at hright
   omega
 
-/-- Only dyadic checkpoints are required. A fast fraction strictly above 4/13
-at these checkpoints eventually provides the additive margin 25. -/
+/-- Dyadic fast fractions above 4/13 suffice with margin 25. -/
 theorem density_of_dyadic_fastCount
     (h : ∃ E : ℕ, ∀ e ≥ E, 4*2^e + 25 ≤ 13*fastCount (2^e)) : Collatz.S.S0102 := by
   obtain ⟨E, hE⟩ := h
@@ -774,8 +770,7 @@ theorem density_of_dyadic_fastCount
   apply interpolate_fastCount hlo (Nat.le_of_lt hhi)
   omega
 
-/-- With one extra checkpoint per doubling interval, a quarter of the blocks
-being short (plus a fixed margin) at the checkpoints already suffices. -/
+/-- One extra checkpoint per doubling lowers the required fraction to 1/4. -/
 theorem density_of_quarter_checkpoints
     (h : ∃ E : ℕ, ∀ e ≥ E, let n := 2^e
       2*n+8 ≤ 4*fastCount (2*n) ∧ 3*n+8 ≤ 4*fastCount (3*n)) : Collatz.S.S0102 := by
@@ -803,8 +798,7 @@ theorem density_of_quarter_checkpoints
   · exact interpolate_fastCount hlo hmid (by omega)
   · exact interpolate_fastCount (show 3*n ≤ i by omega) (Nat.le_of_lt hhi) (by omega)
 
-/-- Toggle the last bit. In this coordinate a fast step appends a one before
-the linear map, so every older bit can be recovered by shifting the result. -/
+/-- Toggle the last bit so a fast step appends a one before the linear map. -/
 def prefixWord (i : ℕ) : ℕ := wordAt i ^^^ 1
 
 private theorem prefixWord_step (i : ℕ) :
@@ -822,8 +816,7 @@ private theorem prefixWord_step (i : ℕ) :
   · rw [wordStep, ite_eq_right h, ite_eq_right h, linear_xor]
     simp [show linear 1 = 1 by decide]
 
-/-- Remove exactly the bits acquired during an interval. The entire old word
-has followed the linear evolution, regardless of the intervening branches. -/
+/-- Shifting away new bits recovers the linear evolution of all old bits. -/
 theorem prefix_transport (i j : ℕ) :
     prefixWord (i+j) >>> (fastCount (i+j) - fastCount i) = linear^[j] (prefixWord i) := by
   induction j with
@@ -885,8 +878,7 @@ theorem fast_test_dyadic_word {i e : ℕ} (he : 2 ≤ e) (hi : i ≤ 2^e) :
       ((linear^[i] (prefixWord (2^e))) >>> (fastCount (2^e) - fastCount i)) % 4 = 3 := by
   rw [read_dyadic_word he hi, ← fast_test, prefix_fast_test]
 
-/-- Retain the prefix through rank m of a word at a dyadic time. Once rank
-m has been reached, later doublings preserve these same bits. -/
+/-- Later doublings preserve the prefix through any attained rank. -/
 def rankWord (e m : ℕ) : ℕ :=
   prefixWord (2^e) >>> (fastCount (2^e) - m)
 
@@ -899,8 +891,7 @@ theorem rankWord_stable {e m : ℕ} (he : 2 ≤ e) (hm : m ≤ fastCount (2^e)) 
     (fastCount (2^(e+1)) - fastCount (2^e)) + (fastCount (2^e) - m) by omega,
     Nat.shiftRight_add, dyadic_word_prefix e he]
 
-/-- A schedule of marked pairs in one linear orbit certifies a deadline for m
-short blocks. The schedule can wait past the first eligible time at any rank. -/
+/-- A schedule of marked pairs may skip earlier visits. -/
 theorem rank_of_linear_schedule {e m : ℕ} (he : 2 ≤ e) (hm : m ≤ fastCount (2^e))
     (t : ℕ → ℕ) (ht : StrictMono t)
     (marks : ∀ r < m, ((linear^[t r] (rankWord e m)) >>> (m-r)) % 4 = 3) :
@@ -928,8 +919,7 @@ theorem rank_of_linear_schedule {e m : ℕ} (he : 2 ≤ e) (hm : m ≤ fastCount
           (fastCount_mono (ht.monotone (Nat.le_succ r)))
   exact reach m le_rfl
 
-/-- To prove the bias, it suffices to certify the next rank before this
-linear deadline, for every sufficiently large number of short blocks. -/
+/-- Linear deadlines for reaching successive ranks suffice. -/
 theorem density_of_rank_deadlines
     (h : ∃ M : ℕ, ∀ m ≥ M, ∃ t, m+1 ≤ fastCount t ∧ 2*t+19 ≤ 11*m) :
     Collatz.S.S0102 := by
@@ -971,8 +961,7 @@ private theorem initial_checkpoints (e : ℕ) (hlo : 5 ≤ e) (hhi : e ≤ 13) :
   rw [← count_at]
   interval_cases e <;> decide +kernel
 
-/-- The bias accumulated by block n pays for all raw prefixes through
-`40 * fastCount n - 60`, even if every subsequent block is long. -/
+/-- The short count at n pays for all prefixes through `40 * fastCount n - 60`. -/
 theorem density_from_accumulated_count {n k : ℕ} (hstart : blockTime n ≤ k)
     (hbudget : k+60 ≤ 40*fastCount n) : 11*k ≤ 20*oddCount CL7 71 k := by
   obtain ⟨i, hi, hj⟩ := locate_block ((blockTime_mono (Nat.zero_le n)).trans hstart)
@@ -1125,8 +1114,7 @@ private theorem all_short_iff (i r : ℕ) : fastCount (i+r) = fastCount i + r �
     · simp only [h, ↓reduceIte, Nat.add_zero]
       exact ⟨fun hh => by omega, fun hh => (h (hh r (by omega))).elim⟩
 
-/-- The next r+1 blocks are all short exactly when the boundary polynomial
-has at least r+2 trailing zero bits. This tests a whole run from one word. -/
+/-- The next r+1 blocks are short iff the boundary has r+2 trailing zeros. -/
 theorem short_run_iff (i r : ℕ) :
     fastCount (i+(r+1)) = fastCount i + (r+1) ↔ 2^(r+2) ∣ boundaryAt i := by
   rw [all_short_iff]
@@ -1221,9 +1209,7 @@ private theorem sevenPowerDivides_step (r v : ℕ) :
     have hl : d < 4 := hh ▸ Nat.mod_lt _ (by decide)
     interval_cases d <;> first | contradiction | revert hp; decide +kernel
 
-/-- The last r blocks were all short exactly when the *current* boundary
-polynomial is a multiple of P^r. Here the iterate denotes carry-less
-multiplication by P repeated r times. -/
+/-- P^r divides the current boundary iff the last r blocks were short. -/
 theorem past_short_run_iff (i r : ℕ) :
     fastCount (i+r) = fastCount i + r ↔ ∃ a, boundaryAt (i+r) = (clMul 7)^[r] a := by
   change _ ↔ sevenPowerDivides r (boundaryAt (i+r))
@@ -1279,9 +1265,7 @@ def bitsUsed : ℕ → ℕ → ℕ
   | 0, _ => 0
   | n+1, v => (if v%4 = 0 then 1 else 2) + bitsUsed n (digitStep v)
 
-/-- The complete set of initial values with the same first n+1 digits is
-one residue class. The modulus is exact even when the perturbed bit is
-the highest or lowest bit of a two-bit digit. -/
+/-- The first n+1 digits determine exactly one binary residue class. -/
 theorem digit_prefix_iff (n a b : ℕ) :
     (∀ j ≤ n, (digitStep^[j] a)%4 = (digitStep^[j] b)%4) ↔
       a % 2^(bitsUsed n a+2) = b % 2^(bitsUsed n a+2) := by
@@ -1323,9 +1307,7 @@ private theorem bitsUsed_orbit (n i : ℕ) :
     rw [bitsUsed, hs]
     by_cases hf : wordAt i % 4 = 2 <;> simp [hfast,hf] at h ⊢ <;> omega
 
-/-- Exact propagation time of one flipped input bit, for the orbit of 71.
-It agrees through block n precisely while that bit is beyond all the
-input bits needed to read the low digit at n. -/
+/-- Exact time at which a flipped input bit becomes visible. -/
 theorem bit_visibility (n p : ℕ) :
     (∀ j ≤ n, (digitStep^[j] 4)%4 = (digitStep^[j] (4 ^^^ 2^p))%4) ↔
       2*n+2 ≤ p+fastCount n := by
@@ -1443,8 +1425,7 @@ private theorem past_difference (r a b : ℕ) :
     have h₂ : f < 4 := hb ▸ Nat.mod_lt _ (by decide)
     interval_cases d <;> interval_cases f <;> first | exact heq rfl | revert hh; decide +kernel
 
-/-- The preceding n digits also occupy a single residue class, in the
-polynomial base P. Endpoint divisibility recovers the entire history. -/
+/-- One residue modulo P^n recovers the preceding n digits. -/
 theorem past_digits_iff (n a b : ℕ) :
     (∀ j < n, (digitStep^[j] a)%4 = (digitStep^[j] b)%4) ↔
       ∃ c, digitStep^[n] a ^^^ digitStep^[n] b = (clMul 7)^[n] c := by
@@ -1467,8 +1448,7 @@ private theorem seven_iter_shift (n s a : ℕ) :
   | zero => rfl
   | succ n ih => simp only [Function.iterate_succ_apply', ih, clMul_pow_two]
 
-/-- A single endpoint comparison tests the quarter-count condition. The
-second input has one extra bit. No intermediate digits occur on the right. -/
+/-- Test the quarter bound at two endpoints differing by one input bit. -/
 theorem quarter_iff_endpoint (n : ℕ) :
     n+8 ≤ 4*fastCount n ↔ ∃ s : ℕ, 2 ≤ s ∧
       digitStep^[n] 4 ^^^ digitStep^[n] (4 ^^^ 2^(7*n/4)) = 2^s * (clMul 7)^[n] 1 := by
@@ -1597,8 +1577,7 @@ theorem quarter_iff_sparse_degree {n : ℕ} (hn : 4 ≤ n) :
   rw [← budget_iff_sparse_degree n _ (by omega)]
   omega
 
-/-- At dyadic and triple-dyadic checkpoints a size bound on the auxiliary
-two-bit seeds suffices for the eventual density statement on CL7 from 71. -/
+/-- Two sparse degree tests per dyadic scale suffice. -/
 theorem density_of_sparse_degree
     (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
       2^(2*q+2) ≤ digitStep^[q] (4 ^^^ 2^(7*q/4)) ∧
@@ -1700,9 +1679,7 @@ private theorem adjacent_shift (s a : ℕ) : adjacent (2^s*a) = 2^s*adjacent a :
   | zero => simp
   | succ s ih => rw [pow_succ', mul_assoc, adjacent_double, ih, mul_assoc]
 
-/-- Any finite block-digit history of 71 is also the initial history of
-an injective packed orbit followed immediately by any requested number of
-long blocks. The proof perturbs a high bit tail at the parent of the seed. -/
+/-- An injective orbit can copy any finite history of 71, then run long for any prescribed time. -/
 theorem divergent_shadow (N L : ℕ) : ∃ u : ℕ,
     (∃ s a : ℕ, N ≤ s ∧ 0 < a ∧ u = 2 ^^^ (2*(2^s * clMul 7 (clMul 7 a)))) ∧
     Function.Injective (fun t : ℕ => digitStep^[t] (boundaryWord u)) ∧
@@ -1971,8 +1948,7 @@ private theorem entire_block_iff (i : ℕ) :
     rw [hp j hj8.le]
     omega
 
-/-- An exact eventual criterion for S0102: the fee is in [0,8] and
-depends only on the current state and its two lowest parameter bits. -/
+/-- The exact fee in [0,8] uses the state and two low parameter bits. -/
 theorem density_iff_phase_budget :
     Collatz.S.S0102 ↔ ∃ I : ℕ, ∀ i ≥ I, 2*i + blockFee i ≤ 11*fastCount i + 5 := by
   constructor
@@ -1993,8 +1969,7 @@ theorem density_iff_phase_budget :
     have hh := (entire_block_iff i).mpr (hI i hii) (k-blockTime i) (by omega)
     rwa [show blockTime i + (k-blockTime i) = k by omega] at hh
 
-/-- The full conjecture is equivalent to an eventual size test. The exponent
-of the high bit differs by at most one across the twelve possible phases. -/
+/-- The exponent varies by at most one across twelve phases. -/
 theorem density_iff_phase_degree :
     Collatz.S.S0102 ↔ ∃ I : ℕ, ∀ i ≥ I,
       2^(2*i+2) ≤ digitStep^[i] (4 ^^^ 2^((20*i+27-blockFee i)/11)) := by
@@ -2019,9 +1994,7 @@ theorem density_of_fastCount_margin_three
   have := hI i hi
   omega
 
-/-- The whole interval from 8N+11 through any prescribed horizon can have
-odd count within a fixed additive distance of half its length, along one
-unbounded natural orbit whose initial N parity bits match those of 71. -/
+/-- A natural unbounded orbit can shadow N bits of 71 and stay near half until any finite horizon. -/
 theorem unbounded_near_half_interval (N H : ℕ) : ∃ seed : ℕ,
     seed ≠ 71 ∧ seed % 2^N = 71 % 2^N ∧
     (∀ j < N, (CL7^[j] seed)%2 = (CL7^[j] 71)%2) ∧
@@ -2100,8 +2073,7 @@ theorem unbounded_near_half_interval (N H : ℕ) : ∃ seed : ℕ,
     have := htail (CL7^[3+elapsed x (N+1+j)] seed) r
     omega
 
-/-- Every binary neighborhood of 71 contains an unbounded CL7 orbit with
-a prefix below 11/20 at a time later than any specified horizon. -/
+/-- Every binary neighborhood of 71 admits arbitrarily late dips below 11/20. -/
 theorem unbounded_low_density_neighbors (N H : ℕ) : ∃ seed k : ℕ,
     seed ≠ 71 ∧ seed % 2^N = 71 % 2^N ∧ H ≤ k ∧
     (∀ j < N, (CL7^[j] seed)%2 = (CL7^[j] 71)%2) ∧
@@ -2146,8 +2118,7 @@ private theorem next_mark_exists (u : MarkedWord) :
   have := u.property
   dsimp [w]; omega
 
-/-- Starting at a marked word, append a one and wait for the next visit
-of its linear orbit to a word ending in 11. The wait is strictly positive. -/
+/-- Append a one and take the first positive return to a word ending in 11. -/
 noncomputable def markGap (u : MarkedWord) : ℕ := Nat.find (next_mark_exists u)+1
 
 noncomputable def nextMark (u : MarkedWord) : MarkedWord :=
@@ -2230,8 +2201,7 @@ private theorem count_between_hits (i : ℕ) :
     rw [show hitTime p+(i-hitTime p) = i by omega,(hit_exact p).2] at hh
     exact hh
 
-/-- The exact eventual deadline at the r-th short block varies by just
-one block. A fee of eight immediately before a hit selects the tighter deadline. -/
+/-- A fee of eight just before a hit tightens its deadline by one block. -/
 theorem density_iff_hit_deadlines :
     Collatz.S.S0102 ↔ ∃ R : ℕ, ∀ r ≥ R,
       2*hitTime r + (if blockFee (hitTime r-1)=8 then 2 else 0) ≤ 11*r+1 := by
@@ -2329,8 +2299,7 @@ theorem near_full_wait_forces_one (u : MarkedWord) (e : ℕ)
     · rw [h] at hodd; exact (by decide : (linear 3%4)%2 ≠ 1) hodd
     · rw [h] at hodd; exact (by decide : (linear 11%4)%2 ≠ 1) hodd
 
-/-- If the two extended words fit in the same period, two adjacent
-waits together omit at least two slots of the naive two-period bound. -/
+/-- Two adjacent waits save at least two slots in a common period. -/
 theorem adjacent_wait_bound (u : MarkedWord) (e : ℕ) (he : 2 ≤ e)
     (hw : 2*u.val+1 < 2^(2^e)) (hv : 2*(nextMark u).val+1 < 2^(2^e)) :
     markGap u + markGap (nextMark u) + 2 ≤ 2*2^e := by
@@ -2341,9 +2310,7 @@ theorem adjacent_wait_bound (u : MarkedWord) (e : ℕ) (he : 2 ≤ e)
   · have := near_full_wait_forces_one u e hw h; omega
   · omega
 
-/-! Inverting a return at a fixed width. The preceding visit in the
-linear cycle is unique. It can be an extended parent exactly when its
-last three bits are 111. -/
+/-! The preceding marked phase is an extended parent iff it ends in 111. -/
 
 private theorem linear_inj : Function.Injective linear := by
   intro a b hab
@@ -2397,8 +2364,7 @@ private theorem lastPhase_spec (w : MarkedWord) : lastPhase w < linearPeriodSize
   obtain ⟨hr,hm⟩ := Finset.mem_filter.mp (Finset.max'_mem _ (phases_nonempty w))
   exact ⟨Finset.mem_range.mp hr,hm⟩
 
-/-- The width stays fixed in this search, whose period is at most twice
-the bit length. The returned word is the previous marked phase. -/
+/-- Search for the previous mark at fixed width. -/
 def priorMark (w : MarkedWord) : MarkedWord :=
   ⟨linear^[lastPhase w] w.val,(lastPhase_spec w).2⟩
 
@@ -2480,8 +2446,7 @@ private theorem next_width (w : MarkedWord) (k : ℕ) :
   change linear^[markGap w] (2*w.val+1) < 2^(k+1) ↔ _
   rw [iterate_width, pow_succ' 2 k]; omega
 
-/-- At width at most r+2 there is exactly one marked word with r parents.
-It is the rank-r word of 71. The preceding visits also recover its clock. -/
+/-- The unique marked word of width ≤ r+2 with r parents has rank r on the orbit of 71. -/
 theorem deep_mark_iff (r : ℕ) (w : MarkedWord) :
     w=hitWord r ↔ w.val < 2^(r+2) ∧ ∃ u, nextMark^[r] u = w := by
   have hwidth (j : ℕ) (v : MarkedWord) : (nextMark^[j] v).val < 2^(j+2) ↔ v.val < 4 := by
@@ -2505,8 +2470,7 @@ theorem deep_mark_iff (r : ℕ) (w : MarkedWord) :
     have hx : u = hitWord 0 := Subtype.ext (show u.val = 3 by omega)
     rw [hx,← ho]
 
-/-- Recover the elapsed number of blocks from a proposed rank word. A
-missing parent or a root other than 3 rejects the proposed word. -/
+/-- Reject words with missing parents or a root other than 3. -/
 def recoverClock : ℕ → MarkedWord → Option ℕ
   | 0, w => if w.val=3 then some 0 else none
   | r+1, w => (markParent w).bind fun p =>
@@ -2588,8 +2552,7 @@ private theorem decodedFee_hit (r : ℕ) : decodedFee (hitWord (r+1)) =
     stateFee (blockState (hitTime (r+1)-1))
   rw [hw,ht,blockState,Function.iterate_add_apply,← blockState,state_at_hit]
 
-/-- An exact inverse test for 71. Both the clock and the final phase
-correction are reconstructed from a candidate word without the CL7 orbit. -/
+/-- Recover the clock and phase correction by tracing parents. -/
 theorem density_iff_backward_clocks :
     Collatz.S.S0102 ↔ ∃ R : ℕ, ∀ r ≥ R, ∀ (w : MarkedWord) (t : ℕ),
       recoverClock r w = some t →
@@ -2829,8 +2792,7 @@ private theorem shortSum_long_step (n d : ℕ) (hd : 0 < d) (hf : d < 4) :
     rw [digitShorts,hr,ite_eq_right hd.ne',Nat.zero_add]
   unfold blockSum; simp_rw [hs]
 
-/-- Exact finite expectation, with the factor 4^n clearing the denominator.
-Both initial-digit cases have mean n/3 up to an error smaller than one. -/
+/-- The mean is within one of n/3 in both initial-digit cases. -/
 private theorem shortSum_exact (n : ℕ) :
     9*shortSum n 0+8 = (3*n+8)*4^n ∧ ∀ d, 0 < d → d < 4 →
       9*shortSum n d+4*4^n = 3*n*4^n+4 := by
@@ -2893,14 +2855,12 @@ theorem exact_continuation_mean (m n : ℕ) :
   · rw [hz]; exact (shortSum_exact n).1
   · exact (shortSum_exact n).2 _ (by omega) (Nat.mod_lt _ (by decide))
 
-/-- Count completions of the history of 71 through block m which have at
-most 2t plus the specified slack short blocks in the next 11t blocks. -/
+/-- Completions with few short blocks in the next 11t steps. -/
 def thinCompletions (m t : ℕ) (slack : ℕ := 0) : ℕ :=
   ((Finset.range (2^(2*(11*t)))).filter fun a =>
     digitShorts (11*t) (digitStep^[m] (continuation m 4 a)) ≤ 2*t+slack).card
 
-/-- Among all equally spaced binary completions the fraction failing the
-short-block budget is at most 2^slack*12*(3/4)^t, uniformly in m. -/
+/-- Uniform thin fraction bound of 12·2^slack·(3/4)^t. -/
 theorem thin_completion_bound (m t : ℕ) (slack : ℕ := 0) :
     4^t * thinCompletions m t slack ≤ (2^slack*12)*3^t*4^(11*t) := by
   let n := 11*t
@@ -3129,8 +3089,7 @@ private theorem family_tail_bound (m t slack : ℕ) (P : ℕ → Prop) [Decidabl
   dsimp only [score]
   split_ifs with h hs' hs' <;> first | omega | exact (hs' (hP a h)).elim
 
-/-- The finite fraction bound holds for distinct, unbounded natural starts
-sharing the raw parity prefix of 71, with the same initial time for all starts. -/
+/-- The same bound for distinct unbounded starts sharing the prefix of 71. -/
 theorem family_low_density_bound (m t : ℕ) :
     let bad := (Finset.range (2^(2*(11*t)))).filter fun a =>
       20*oddCount CL7 (CL7^[blockTime m] (familySeed m a)) (familyWindow m t a) <
@@ -3138,8 +3097,7 @@ theorem family_low_density_bound (m t : ℕ) :
     4^t * bad.card ≤ 12*3^t*4^(11*t) := by
   exact family_tail_bound m t 0 _ (fun _ h => low_raw_window h)
 
-/-- All raw prefixes in a group of eleven blocks. Parameter zero gives
-the original trajectory. No endpoint approximation enters this predicate. -/
+/-- Test every prefix in eleven blocks. Parameter zero gives 71. -/
 def badGroup (t a : ℕ) : Prop :=
   ∃ j : Fin 11, ∃ r : Fin 8,
     let i := 11*t+j.val
@@ -3442,8 +3400,7 @@ theorem family_history_count (m n : ℕ) :
     rfl
   rw [hf,he,count_multiples]
 
-/-- The odd-minus-even surplus of the entire raw prefix is at least four
-times the number of completed short blocks, even inside an unfinished block. -/
+/-- Even inside a block, each completed short contributes four to the surplus. -/
 theorem prefix_surplus_ge_four_shorts (i j : ℕ) (hj : j < step3Steps (blockState i)) :
     blockTime i+j+4*fastCount i ≤ 2*oddCount CL7 71 (blockTime i+j) := by
   have hp := partial_surplus (blockState i).1 (blockState i).2 j hj
@@ -3549,41 +3506,7 @@ private theorem period_mul_add {v e : ℕ} (hw : v<2^(2^e)) (k m : ℕ) :
     | succ a ih => rw [Nat.succ_mul,Function.iterate_add_apply,linear_period hw,ih]
   rw [Nat.add_comm,Function.iterate_add_apply,hh]
 
-private theorem common_failed_phase (r e p d h : ℕ) (hpd : p+d=3) (hw : r+6 ≤ 2^e)
-    (hlen : 3*2^e+h+1 < hitTime (r+4)-hitTime r) :
-    ((linear^[4*2^e+hitTime r-hitTime (r+4)+1+h] (hitWord (r+4)).val) >>> d)%4 ≠ 3 := by
-  let q := (2:ℕ)^e
-  let k := r+p
-  have hstart := rank_period_budget r p e (by omega)
-  have hend := rank_period_budget (k+1) d e (by dsimp only [k]; omega)
-  have hall := rank_period_budget r 4 e (by omega)
-  have hind : k+1+d=r+4 := by dsimp only [k]; omega
-  rw [hind] at hend
-  have hkg : hitTime (k+1) = hitTime k+markGap (hitWord k) := rfl
-  have hs : hitTime k ≤ hitTime (r+4) := hitTime_strict.monotone (by dsimp only [k]; omega)
-  have hpq : p*q+d*q=3*q := by rw [← Nat.add_mul,hpd]
-  have hv := ((deep_mark_iff k _).mp rfl).1
-  have hh : 2*(hitWord k).val+1 < 2^(k+2+1) := by rw [pow_succ']; omega
-  have hper := hh.trans_le (Nat.pow_le_pow_right (by decide : 0<2)
-    (show k+2+1 ≤ 2^e by dsimp only [k]; omega))
-  change hitTime k ≤ hitTime r+p*q at hstart
-  change hitTime (r+4) ≤ hitTime (k+1)+d*q at hend
-  change hitTime (r+4) ≤ hitTime r+4*q at hall
-  change 3*q+h+1 < _ at hlen
-  let phase := hitTime r+p*q-hitTime k+1+h
-  have ph : 0<phase ∧ phase<markGap (hitWord k) := by dsimp only [phase]; omega
-  have proj := project_hit k d
-  rw [hind] at proj
-  rw [iterate_shift_right,proj,← Function.iterate_add_apply]
-  change (linear^[4*q+hitTime r-hitTime (r+4)+1+h+(hitTime (r+4)-hitTime k)] _)%4 ≠ 3
-  rw [show 4*q+hitTime r-hitTime (r+4)+1+h+(hitTime (r+4)-hitTime k) =
-      (d+1)*q+phase by dsimp only [phase]; rw [Nat.succ_mul d q]; omega,
-    period_mul_add hper]
-  exact before_mark ph.1 ph.2
-
-/-! Finite polynomial certificates for the actual seed. A parity word
-specifies its odd positions. Its polynomial, reduced modulo x^length,
-tests the entire word against 71 in one comparison. -/
+/-! The parity polynomial tests a whole raw word modulo x^length. -/
 
 /-- Number of odd entries in a proposed word, in chronological order. -/
 def parityWeight : List Bool → ℕ
@@ -3751,8 +3674,7 @@ theorem raw_surplus_drawdown {j k : ℕ} (hj : 3≤j) (hjk : j≤k) :
 theorem raw_surplus_drawdown_sharp :
     2*oddCount CL7 71 21+30 = 2*oddCount CL7 71 30+21+5 := by decide +kernel
 
-/-- A sufficiently short accepted prefix with m odd entries can cover
-all later odd counts up to 3m/2, using the sharp five-entry drawdown. -/
+/-- A short certificate covers odd counts from m to 3m/2. -/
 private theorem cover_by_certificate {l : List Bool} {m k : ℕ}
     (hm : parityWeight l=m) (hshort : 11*l.length+55 ≤ 19*m)
     (hcert : (clMul 7)^[m] 71 % 2^l.length = parityTaps l % 2^l.length)
@@ -3794,9 +3716,7 @@ private theorem discard_high {h s a b : ℕ} (hs : h ≤ s) :
   rw [Nat.xor_mod_two_pow, Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 hs).trans
     (dvd_mul_right ..)),xor_zero]
 
-/-- To prove 55%, it suffices at every sufficiently large scale q=2^e to
-construct two finite parity words. Their target residues have only two and
-four shifted copies of 71, and neither test uses a CL7 iterate. -/
+/-- Two finite certificates per scale suffice, using two and four shifted copies of 71. -/
 theorem density_of_sparse_parity_certificates
     (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
       (∃ l : List Bool, parityWeight l=2*q ∧ 11*l.length+55 ≤ 19*(2*q) ∧
@@ -3879,8 +3799,7 @@ private theorem nonzero_raw (k : ℕ) : CL7^[k] 71 ≠ 0 := by
       have he : (clMul 7 v ^^^ 1)%2=0 := by rw [mod_two_xor]; split_ifs <;> omega
       omega
 
-/-- At any raw time k the residual polynomial is exactly x^k times the
-current raw state. Even raw steps leave the polynomial unchanged. -/
+/-- Even steps leave the residual polynomial unchanged. -/
 theorem cancellation_orbit (k : ℕ) :
     cancelLowest^[oddCount CL7 71 k] 71 = 2^k*CL7^[k] 71 := by
   induction k with
@@ -3938,9 +3857,7 @@ theorem lowest_is_odd_time (m : ℕ) :
   rw [h,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
   exact ⟨hk,ho,hb⟩
 
-/-- An exact one-polynomial version of the 55% question. The update
-uses only carryless multiplication and cancellation, with no divisions
-of the evolving polynomial and no parity-word quantifiers. -/
+/-- Exact density criterion via polynomial cancellation alone. -/
 theorem density_iff_lowest_bit :
     Collatz.S.S0102 ↔ ∃ M : ℕ, ∀ m ≥ M, 11*lowIndex (cancelLowest^[m] 71) ≤ 20*m := by
   constructor
@@ -3956,8 +3873,7 @@ theorem density_iff_lowest_bit :
     rw [cancellation_orbit,lowIndex_shift k _ (nonzero_raw k)] at hclock
     omega
 
-/-- At the two sparse odd counts, it suffices to find a nonzero bit below
-the stated cutoff. This version generates its own witnesses from 71. -/
+/-- Use the lowest surviving bit at two sparse odd ranks. -/
 theorem density_of_sparse_low_bits
     (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
       11*lowIndex (cancelLowest^[2*q] 71)+55 ≤ 19*(2*q) ∧
@@ -4000,9 +3916,7 @@ private theorem raw_count_interval {a b : ℕ} (hab : a≤b) :
     have := Nat.mod_lt (CL7^[a+d] 71) (by decide : 0<2)
     omega
 
-/-- It is enough to bound one prefix length at each power-of-two odd
-count. The lower checkpoint controls drawdown, while the next checkpoint
-limits how late k could be and still fit all intervening odd symbols. -/
+/-- One checkpoint per doubling controls drawdown and the remaining odd counts. -/
 theorem density_of_dyadic_prefixes
     (h : ∃ E : ℕ, ∀ e ≥ E, ∃ j : ℕ, oddCount CL7 71 j=2^e ∧
       13*j+65 ≤ 22*2^e) : Collatz.S.S0102 := by
@@ -4087,9 +4001,7 @@ theorem low_bit_from_short_count (n : ℕ) (hf : 4*n+20 ≤ 13*fastCount n) :
   have := low_bit_block_time n
   omega
 
-/-- At odd ranks 128 through 32768 that are powers of two, the exact
-polynomial clock meets the sufficient bound. This follows from the
-already certified block counts without a new orbit enumeration. -/
+/-- Certified block counts give the clock test for dyadic ranks 128 through 32768. -/
 theorem initial_dyadic_low_bits (e : ℕ) (hl : 7≤e) (hu : e≤15) :
     13*lowIndex (cancelLowest^[2^e] 71)+65 ≤ 22*2^e := by
   let n := (2:ℕ)^(e-2)
@@ -4194,8 +4106,7 @@ private theorem no_raw_return (p : ℕ) (hp : 0<p) : CL7^[p] 71 ≠ 71 := by
   obtain ⟨k,hk⟩ := Collatz.P.S0018 B
   exact (Nat.not_lt_of_ge (bounded k)) hk
 
-/-- For every positive p the first two length-p raw parity blocks differ.
-In particular exact word doubling cannot extend even the first checkpoint. -/
+/-- No nonempty raw parity prefix repeats immediately. -/
 theorem no_doubled_raw_prefix (p : ℕ) (hp : 0<p) :
     rawWord p 71 ≠ rawWord p (CL7^[p] 71) := by
   by_cases hs : p<15
@@ -4272,9 +4183,7 @@ theorem quadruple_parity (v i r : ℕ) (hr : r<4) :
     rw [raw_parity_prefix 4 _ 85 hmod r hr,h]
     interval_cases r <;> decide
 
-/-- Even the first 90 symbols of the fourfold expansion of 71 never
-occur anywhere on its original orbit. The even pair at 21 and 22
-expands to eight successive evens, contradicting the five-entry drawdown. -/
+/-- Eight evens in the fourfold expansion violate the sharp drawdown bound. -/
 theorem quadruple_prefix_absent (j : ℕ) :
     rawWord 90 (CL7^[j] 71) ≠ rawWord 90 (quadrupleSeed 71) := by
   intro he
@@ -4619,9 +4528,7 @@ theorem odd_time_window (n : ℕ) (hn : 0<n) :
   rw [odd_time_from_block,blockTime]
   omega
 
-/-- Compare the two consecutive n-block windows at a doubling. The
-second half's deficit of short blocks accounts for the raw timing
-error up to a bounded correction, uniformly at every positive length. -/
+/-- The short-count deficit determines the doubling error up to a bounded correction. -/
 theorem doubled_time_discrepancy (n : ℕ) (hn : 0<n) :
     let t := lowIndex (cancelLowest^[4*n] 71)
     let u := lowIndex (cancelLowest^[4*(2*n)] 71)
@@ -4676,8 +4583,7 @@ private theorem combine_drift_groups (t : ℕ → ℕ)
     rw [show 15+3*b+r=e+2 by dsimp [e]; omega,show e+2+1=e+3 by omega]
     exact later b r (by omega) hr
 
-/-- The first group is discharged. At every later scale only a deficit
-of short blocks in the second half relative to the first needs control. -/
+/-- After the first group only second-half deficits need control. -/
 theorem density_of_half_deficits
     (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
       4*fastCount n+9 ≤ 4*digitShorts n (boundaryAt n)+512*4^b) : Collatz.S.S0102 := by
@@ -4799,8 +4705,7 @@ private theorem two_bit_trace {n a b p t : ℕ} (ht : 0<t) (hd : a ^^^ b=2^p ^^^
     rw [Nat.dvd_iff_mod_eq_zero,Nat.xor_mod_two_pow,Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 hk),
       Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 (show k≤p+t by omega)),xor_zero]
 
-/-- Two explicit one-bit inputs, after q and 2q warmup blocks, agree through
-digit n precisely when the orbit from 71 consumed at most q input bits. -/
+/-- Warmup lengths q and 2q test consumption of at most q bits. -/
 theorem paired_monomial_trace (e n : ℕ) : let q := (2:ℕ)^e
     (∀ j≤n, (digitStep^[j] (paddedWord q))%4=(digitStep^[j] (paddedWord (2*q)))%4) ↔
     2*n≤q+fastCount n := by
@@ -4849,9 +4754,7 @@ theorem paired_monomial_trace (e n : ℕ) : let q := (2:ℕ)^e
     have hfourv := b.mpr (by omega)
     exact fun j hj => (hfouru j hj).symm.trans (hfourv j hj)
 
-/-- Agreement for 19t+1 digits after warming up inputs at positions
-32t+2 and 64t+2 by 32t and 64t blocks respectively would settle S0102,
-provided it holds at every sufficiently large power of two t. -/
+/-- Agreement for 19t+1 digits after warmups of 32t and 64t suffices. -/
 theorem density_of_paired_monomials
     (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
       ∀ j≤19*t, (digitStep^[j] (paddedWord (32*t)))%4 =
@@ -4994,8 +4897,7 @@ theorem initial_monomial_endpoints (e : ℕ) (he : e≤12) : let t := (2:ℕ)^e
     2^(70*t+2)≤digitStep^[51*t] (2^(32*t+2)) :=
   (monomial_at_scale e).mp (initial_monomial_agreements e he)
 
-/-- With twice as much padding as the observation length, no agreement
-hypothesis is needed. The monomial's excess degree reads out the short count. -/
+/-- Double padding makes the excess degree equal the short count. -/
 def monomialHeight (n : ℕ) := Nat.log 2 (digitStep^[3*n] (2^(2*n+2)))
 
 theorem monomialHeight_eq (e : ℕ) : let n := (2:ℕ)^e
@@ -5024,8 +4926,7 @@ theorem monomialHeight_eq (e : ℕ) : let n := (2:ℕ)^e
   change Nat.log 2 (digitStep^[n] u)=4*n+2+fastCount n
   omega
 
-/-- A lower bound on the height after doubling the observation scale suffices.
-Both inputs are monomials and there is no odd-clock or orbit count in the test. -/
+/-- A monomial height bound at scale doublings suffices. -/
 theorem density_of_monomial_doublings
     (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
       8*monomialHeight n+1≤4*monomialHeight (2*n)+512*4^b) : Collatz.S.S0102 := by
@@ -5045,8 +4946,7 @@ theorem density_of_monomial_doublings
   change 4*fastCount n+9≤4*digitShorts n (boundaryAt n)+512*4^b
   omega
 
-/-- The excess over degree 64t+2 does not simply double: it grows from
-6 to 14, but the next value is 27. These are actual monomial iterates. -/
+/-- The excess degree starts at 6, 14, 27, ruling out exact doubling. -/
 theorem first_monomial_heights :
     Nat.log 2 (digitStep^[51] (2^34))=72 ∧ Nat.log 2 (digitStep^[102] (2^66))=144 ∧
     Nat.log 2 (digitStep^[204] (2^130))=285 := by decide +kernel
@@ -5169,34 +5069,35 @@ private theorem phase_projection (k d e : ℕ) (hw : k+1+d+2≤2^e) :
       (d+1)*2^e+0 by omega,period_mul_add hp]
   rfl
 
-private theorem three_failed_phase (s e p d j : ℕ) (hpd : p+d=2) (hw : s+5≤2^e)
-    (hj : 0<j) (hlen : 2*2^e+j < hitTime (s+3)-hitTime s) :
-    ((linear^[3*2^e+hitTime s-hitTime (s+3)+j] (hitWord (s+3)).val) >>> d)%4 ≠ 3 := by
+private theorem failed_phase (s e n p d j : ℕ) (hpd : p+d=n) (hw : s+(n+1)+2≤2^e)
+    (hj : 0<j) (hlen : n*2^e+j < hitTime (s+(n+1))-hitTime s) :
+    ((linear^[(n+1)*2^e+hitTime s-hitTime (s+(n+1))+j] (hitWord (s+(n+1))).val) >>> d)%4 ≠ 3 := by
   let q := (2:ℕ)^e
   let k := s+p
   have hstart := rank_period_budget s p e (by omega)
   have hend := rank_period_budget (k+1) d e (by dsimp only [k]; omega)
-  have hall := rank_period_budget s 3 e (by omega)
-  have hind : k+1+d=s+3 := by dsimp only [k]; omega
+  have hall := rank_period_budget s (n+1) e (by omega)
+  have hind : k+1+d=s+(n+1) := by dsimp only [k]; omega
   rw [hind] at hend
   have hkg : hitTime (k+1) = hitTime k+markGap (hitWord k) := rfl
-  have hpq : p*q+d*q=2*q := by rw [← Nat.add_mul,hpd]
+  have hpq : p*q+d*q=n*q := by rw [← Nat.add_mul,hpd]
   change hitTime k ≤ hitTime s+p*q at hstart
-  change hitTime (s+3) ≤ hitTime (k+1)+d*q at hend
-  change hitTime (s+3) ≤ hitTime s+3*q at hall
-  change 2*q+j < _ at hlen
+  change hitTime (s+(n+1)) ≤ hitTime (k+1)+d*q at hend
+  change hitTime (s+(n+1)) ≤ hitTime s+(n+1)*q at hall
+  rw [Nat.succ_mul n q] at hall
+  change n*q+j < _ at hlen
   let phase := hitTime s+p*q-hitTime k+j
   have ph : 0<phase ∧ phase<markGap (hitWord k) := by dsimp only [phase]; omega
   have proj := phase_projection k d e (by omega)
   rw [hind] at proj
   have hb := rank_period_budget k (d+1) e (by omega)
-  rw [show k+(d+1)=s+3 by omega,Nat.succ_mul] at hb
-  change hitTime (s+3) ≤ hitTime k+(d*q+q) at hb
-  change ((linear^[3*q+hitTime s-hitTime (s+3)+j] _ ) >>> d)%4 ≠ 3
-  rw [show 3*q+hitTime s-hitTime (s+3)+j =
-      phase+((d+1)*2^e+hitTime k-hitTime (s+3)) by
-        change _=phase+((d+1)*q+hitTime k-hitTime (s+3))
-        rw [Nat.succ_mul d q]; dsimp only [phase]; omega,
+  rw [show k+(d+1)=s+(n+1) by omega,Nat.succ_mul] at hb
+  change hitTime (s+(n+1)) ≤ hitTime k+(d*q+q) at hb
+  change ((linear^[(n+1)*q+hitTime s-hitTime (s+(n+1))+j] _ ) >>> d)%4 ≠ 3
+  rw [show (n+1)*q+hitTime s-hitTime (s+(n+1))+j =
+      phase+((d+1)*2^e+hitTime k-hitTime (s+(n+1))) by
+        change _=phase+((d+1)*q+hitTime k-hitTime (s+(n+1)))
+        rw [Nat.succ_mul d q,Nat.succ_mul n q]; dsimp only [phase]; omega,
     Function.iterate_add_apply,iterate_shift_right,proj]
   exact before_mark ph.1 ph.2
 
@@ -5216,10 +5117,10 @@ private theorem nonzero_three_strip (s e j : ℕ) (hw : s+5≤2^e)
     · exact he.2
     · apply quiet_preserves_triple _ (ih (by omega))
       intro d hd
-      exact three_failed_phase s e (2-d) d (j+1) (by omega) hw (by omega) (by omega)
+      exact failed_phase s e 2 (2-d) d (j+1) (by omega) hw (by omega)
+        (by change 2*2^e+(j+1) < hitTime (s+3)-hitTime s; omega)
 
-/-- A width-independent correction to the three-period bound for four
-successive returns. The former bound had an additional term of order r. -/
+/-- Four returns take at most three periods plus two. -/
 theorem four_wait_three_periods (r e : ℕ) (hw : r+6 ≤ 2^e) :
     hitTime (r+4) ≤ hitTime r+3*2^e+2 := by
   by_contra! h
@@ -5243,7 +5144,9 @@ theorem four_wait_three_periods (r e : ℕ) (hw : r+6 ≤ 2^e) :
     dsimp only [v]
     rw [← Function.iterate_succ_apply' linear (4*q+hitTime r-hitTime (r+4)),
       ← Function.iterate_add_apply,Nat.add_comm j]
-    exact common_failed_phase r e (3-d) d j (by omega) hw (by change 3*q+j+1 < _; omega)
+    rw [Nat.add_assoc _ 1 j]
+    exact failed_phase r e 3 (3-d) d (1+j) (by omega) hw (by omega)
+      (by change 3*q+(1+j) < hitTime (r+4)-hitTime r; omega)
   have hp : v >>> 3=2*(hitWord r).val+1 := phase_projection r 3 e hw
   have hent : (linear v >>> 3)%2=1 := by
     rw [linear_shift_right,hp,linear_eq_divs,mod_two_xor,mod_two_xor]
@@ -5361,8 +5264,7 @@ theorem three_period_prefix_clock (i : ℕ) :
   rw [hj]
   nlinarith only [hi,hb,hs,hsq]
 
-/-- For every raw prefix k ≥ 3 the odd-minus-even surplus D satisfies
-9(D+12)² ≥ 32k+976. No finite-range or density assumption is used. -/
+/-- Unconditional square-root bound for every raw prefix after time three. -/
 theorem three_period_prefix_surplus {k : ℕ} (hk : 3 ≤ k) :
     32*k+976 ≤ 9*(2*oddCount CL7 71 k-k+12)^2 := by
   obtain ⟨i,hi,hj⟩ := locate_block hk
@@ -5378,8 +5280,7 @@ theorem three_period_prefix_surplus {k : ℕ} (hk : 3 ≤ k) :
   exact (show 32*k+976 ≤ 9*(4*fastCount i+12)^2 by nlinarith only [hb,htime]).trans
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hs 2))
 
-/-- At the dyadic ranks the leading surplus coefficient reaches 2.
-Use the already certified 65,536-block count to retain a fixed reserve. -/
+/-- Retain the reserve from 65,536 blocks at dyadic ranks. -/
 theorem three_period_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
     4*k+4293132260 ≤ (2*oddCount CL7 71 k-k+3)^2 := by
   let e := H+14
@@ -5491,8 +5392,7 @@ theorem surplus_at_arbitrarily_late_stages (H : ℕ) : ∃ k ≥ H,
     omega
   exact ⟨k,hk,by rw [show 2*oddCount CL7 71 k+3-k=2*oddCount CL7 71 k-k+3 by omega]; omega⟩
 
-/-! The earlier bounds follow directly from the stronger three-period
-estimate. Keeping them as corollaries avoids a second clock summation. -/
+/-! Earlier bounds as corollaries of the three-period estimate. -/
 
 theorem four_wait_bound (r e : ℕ) (hw : r+6 ≤ 2^e) :
     2*(hitTime (r+4)-hitTime r) ≤ 6*2^e+r+8 := by
@@ -5530,8 +5430,7 @@ theorem four_surplus_arbitrarily_late (H : ℕ) : ∃ k ≥ H,
   obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
   exact ⟨k,hk,by omega⟩
 
-/-- At the very endpoint in the open test, the excess over degree 64t
-is already at least square-root order for every scale, with no hypothesis. -/
+/-- Unconditional square-root excess degree at the monomial checkpoint. -/
 theorem monomial_endpoint_uniform (e : ℕ) : let t := (2:ℕ)^e
     let d := Nat.log 2 (digitStep^[51*t] (2^(32*t+2)))
     64*t+2≤d ∧ 128*t≤5*(d+2-64*t)^2 := by
@@ -5702,10 +5601,7 @@ theorem density_through_871100 {k : ℕ} (hk : 3≤k) (hend : k≤871100) :
 theorem density_through_1029940 {k : ℕ} (hk : 3≤k) (hend : k≤1029940) :
     11*k≤20*oddCount CL7 71 k := density_through_1736720 hk (by omega)
 
-/-! Collisions of low bits on the single orbit. No other seeds are
-sampled in the hypothesis. A shortage of short blocks raises the second
-moment of the empirical low-bit counts at *every* fixed width 44t.
-Even a bound checked only at dyadic prefix lengths suffices. -/
+/-! Low-bit collisions on the orbit of 71. A short-block deficit raises the second moment at every fixed width 44t. -/
 
 /-- Number of occurrences of a low-bit word among the first N block states. -/
 def lowVisits (w N a : ℕ) : ℕ :=
@@ -5868,8 +5764,7 @@ private theorem collisions_anti {a b : ℕ} (hab : a≤b) (N : ℕ) :
   obtain ⟨hj,h⟩ := Finset.mem_filter.mp hj
   exact Finset.mem_filter.mpr ⟨hj,Nat.ModEq.of_dvd (Nat.pow_dvd_pow 2 hab) h⟩
 
-/-- A single empirical collision bound controls an entire dyadic band
-of prefix lengths. The window length 22t can depend on the band. -/
+/-- One collision estimate controls a dyadic band. -/
 theorem fastCount_of_few_collisions (t N i : ℕ) (ht : 0<t)
     (hlo : N≤2*i) (hhi : i≤N) (hsize : 4*((22*t)^2+6*t) ≤ i)
     (hc : 2^(43*t+8)*lowCollisions (44*t) N ≤ N^2) :
@@ -5920,9 +5815,7 @@ private theorem quadratic_fits (e : ℕ) (he : 32≤e) :
     rw [pow_succ' 2 e]
     nlinarith [show 32≤e from he]
 
-/-- Quasi-linear collision growth would settle the problem. At N=2^e
-compare the bottom e bits of each of the first N boundary words. The
-hypothesis counts equal ordered pairs and uses no parity or return times. -/
+/-- Quasi-linear ordered-pair counts on the bottom e bits at length 2^e suffice. -/
 theorem density_of_low_collisions
     (h : ∃ B E : ℕ, ∀ e≥E, lowCollisions e (2^e) ≤ 2^(e+e/45+B)) : Collatz.S.S0102 := by
   obtain ⟨B,E,hE⟩ := h
@@ -5999,9 +5892,7 @@ theorem repeated_string_of_failure (h : ¬ Collatz.S.S0102) (B E : ℕ) :
     (Finset.mem_filter.mp hi).2.trans (Finset.mem_filter.mp hj).2.symm
   exact ⟨hp,digit_copy hp⟩
 
-/-! Distinct residues and the short-block bias. A set of representatives
-ignores multiplicities altogether. We will use an exact second moment to
-control how many atypical representatives can occur. -/
+/-! An exact second moment controls atypical representatives without counting duplicates. -/
 
 private def shortSquares (n d : ℕ) := blockSum n d (fun v => digitShorts n v ^ 2)
 
@@ -6134,8 +6025,7 @@ private theorem representative_sum (w i n : ℕ) (hw : 2*n≤w) :
   have ho : 0<lowVisits w i a := Finset.card_pos.mpr ⟨j,Finset.mem_filter.mpr ⟨hj,h⟩⟩
   exact Nat.le_mul_of_pos_left _ ho
 
-/-- A deterministic lower bound on the number of short blocks from the
-number of different low words, including an explicit sliding-window error. -/
+/-- Distinct low words bound the short count, up to sliding error. -/
 theorem support_inequality (w i n : ℕ) (hw : 2*n≤w) :
     (n*(lowWords w i).card - 3*(n*(fastCount i+n)))^2 ≤ i*(4*n*2^w) := by
   let A := lowWords w i
@@ -6198,8 +6088,7 @@ private theorem support_lipschitz (w i j : ℕ) (h : i≤j) :
 number of available labels can grow on the order of N log N. -/
 def sampleWidth (e : ℕ) := e+1+(Nat.log 2 e-22)
 
-/-- 71% distinct values at doubling times suffice. No restrictions are
-placed on the distribution of the other 29% of the observations. -/
+/-- 71% distinct labels suffice, even with the rest concentrated. -/
 theorem density_of_distinct_words
     (h : ∃ E : ℕ, ∀ e≥E, 71*2^e ≤ 100*(lowWords (sampleWidth e) (2^e)).card) :
     Collatz.S.S0102 := by
@@ -6261,9 +6150,7 @@ theorem density_of_fixed_extra_bits (c : ℕ)
   exact (hE _ ((le_max_left ..).trans he)).trans (Nat.mul_le_mul_left _
     (support_grow _ (by unfold sampleWidth; omega)))
 
-/-! Mass of repeated residues. A single exceptionally crowded word is
-not enough for failure. Count sample positions in high-multiplicity
-classes, allowing all other positions to have many repeats too. -/
+/-! Count positions in frequent classes to exclude isolated high multiplicities. -/
 
 /-- Positions (not classes) whose bottom w bits occur more than K times
 among the N observations. -/
@@ -6307,8 +6194,7 @@ private theorem visits_refine {w e : ℕ} (he : e≤w) (N v : ℕ) :
   obtain ⟨hj,h⟩ := Finset.mem_filter.mp hj
   exact Finset.mem_filter.mpr ⟨hj,Nat.ModEq.of_dvd (Nat.pow_dvd_pow 2 he) h⟩
 
-/-- Count thin positions outside the crowded classes by charging each
-eligible long word at most K times. The crowd test can use fewer bits. -/
+/-- Charge each eligible long word at most K times. -/
 private theorem thin_position_bound (e N K t : ℕ) (he : e≤88*t) :
     (∑ j ∈ Finset.range N, thinFlag t (boundaryAt j)) ≤
       (crowded e N K).card + K*(12*2^(87*t)) := by
@@ -6357,8 +6243,7 @@ private theorem thin_short_budget (i t : ℕ) (ht : 0<t) :
   apply Nat.le_of_mul_le_mul_left _ ht
   nlinarith only [hs,hh]
 
-/-- A deterministic test on the original orbit at one resolution.
-It imposes no constraints on the multiplicities at up to 1/19 of the positions. -/
+/-- Allow arbitrary multiplicities on 1/19 of the positions. -/
 theorem fastCount_of_few_crowded (e i : ℕ) (he : 100000≤e)
     (h₁ : 2^e≤2*i) (h₂ : i≤2^e)
     (hc : 19*(crowded e (2^e) (2^(e/100))).card ≤ 2^e) :
@@ -6382,9 +6267,7 @@ theorem fastCount_of_few_crowded (e i : ℕ) (he : 100000≤e)
   have := thin_short_budget i t htop.1
   omega
 
-/-- A counterexample forces more than one nineteenth of all positions
-into classes of size greater than 2^⌊e/100⌋ at arbitrarily large scales.
-This concerns total mass, even when a few words repeat very frequently. -/
+/-- Failure forces over 1/19 of positions into large classes at unbounded scales. -/
 theorem crowded_mass_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
     ∃ e≥E, 2^e < 19*(crowded e (2^e) (2^(e/100))).card := by
   by_contra! hs
@@ -6462,9 +6345,7 @@ theorem distant_exception_bound (w N H K D : ℕ) :
   obtain ⟨hj,lt⟩ := Finset.mem_filter.mp hj
   exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr lt,(Finset.mem_filter.mp hj).2⟩
 
-/-- If S0102 fails, then at arbitrarily large dyadic scales more than
-one in twenty positions have over K matching *earlier* words, each
-at distance greater than K. Here K = 2^(⌊e/100⌋-10). -/
+/-- Over 5% of positions must have more than K earlier matches beyond distance K. -/
 theorem distant_repeats_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
     ∃ e≥E, let K := 2^(e/100-10)
            2^e < 20*(distantRepeats e (2^e) K K).card := by
@@ -6495,9 +6376,7 @@ theorem distant_repeats_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
   change 2^e < 20*B.card
   omega
 
-/-- Many positions must have a large family of mutually disjoint past
-copies of their next ⌊e/2⌋ digits. The past copies lie wholly before
-the test position. No pair of their starting indices is closer than e. -/
+/-- Past copies of the next ⌊e/2⌋ digits with starting points at least e apart. -/
 theorem disjoint_copies_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
     ∃ e≥E, ∃ A : Finset ℕ, A ⊆ Finset.range (2^e) ∧ 2^e < 20*A.card ∧
       ∀ i ∈ A, ∃ T : Finset ℕ, 2^(e/100-10)/e < T.card ∧
@@ -6533,9 +6412,7 @@ theorem disjoint_copies_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
     have := Nat.le_of_dvd (by omega : 0<k-j) ((Nat.modEq_iff_dvd' hjk.le).mp hm)
     omega
 
-/-- A finite coloring can encode time intervals, residues or any
-other side information. Discard the first K occurrences of each
-color and word, ignoring the entire prefix before R. -/
+/-- Discard the first K occurrences per color and word after the cutoff R. -/
 theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ → α)
     (w N H K R : ℕ) (hf : ∀ i < N, f i ∈ C) (hh : 400*(C.card*(K+R+1)) ≤ H)
     (hc : N < 19*(crowded w N H).card) :
@@ -6622,8 +6499,7 @@ private theorem leading_width {w i : ℕ} (hw : 0<w) (hi : w≤fastCount i+2) :
     show w+(fastCount i+2-w)=fastCount i+2 by omega,pow_succ' 2 (fastCount i)]
   exact ⟨hl,Nat.xor_lt_two_pow (word_width i) (Nat.one_lt_two_pow (by omega))⟩
 
-/-- The top w bits carry an exact clock. Its period is the least power
-of two ≥ w, even across insertions at the other end of the word. -/
+/-- The top w bits have exact period the least power of two ≥ w. -/
 theorem leading_eq_iff {w b i j : ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
     (hj : w≤fastCount j+2) (hji : j ≤ i) :
     leading w i = leading w j ↔ 2^(b+1) ∣ i-j := by
@@ -6648,8 +6524,7 @@ theorem leading_eq_iff {w b i j : ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
   change Function.IsPeriodicPt linear (i-j) (leading w j) ↔ _
   rw [Function.isPeriodicPt_iff_minimalPeriod_dvd,hm,hk']
 
-/-- If there is no short block between two matching low words, the
-time gap cannot be divisible by a power of two covering the other bits. -/
+/-- On a flat interval, the low match and the periodic high bits cannot cover the word. -/
 theorem flat_gap_bound {w b i j : ℕ} (hji : j < i) (hf : fastCount i=fastCount j)
     (hd : 2^b ∣ i-j) (hw : boundaryAt j%2^w=boundaryAt i%2^w) :
     w+2^b < fastCount j+2 := by
@@ -6733,5 +6608,199 @@ theorem aligned_returns_of_failure (h : ¬ Collatz.S.S0102) (E : ℕ) :
   have hhalf : 2^(m-1)<q := Nat.pow_lt_pow_right (by decide) (by omega : m-1<m)
   exact ⟨hj',hji,(Nat.mul_lt_mul_of_pos_left hgap hp).trans_eq hn,hd,hg,
     ((leading_eq_iff hhalf hpow.ge hwidth hji.le).mpr (by rwa [hpow])).symm,hw⟩
+
+/-- A repeated string of n+1 digits costs at least 2n+1 short
+blocks by its last index, with an extra penalty on a flat interval. -/
+theorem repeat_cost {i j n b : ℕ} (hij : i < j) (hd : 2^b ∣ j-i)
+    (h : ∀ d≤n, boundaryAt (i+d)%4=boundaryAt (j+d)%4) :
+    2*n+1+(if fastCount i=fastCount j then 2^b else 0) ≤ fastCount (j+n) := by
+  let w := bitsUsed n (boundaryAt j)+2
+  have hw : boundaryAt i%2^w=boundaryAt j%2^w := by
+    symm
+    apply (digit_prefix_iff n _ _).mp
+    intro d he
+    have ht (x : ℕ) : boundaryAt (x+d)=digitStep^[d] (boundaryAt x) := by
+      rw [boundary_orbit,boundary_orbit,Nat.add_comm,Function.iterate_add_apply]
+    rw [← ht,← ht,h d he]
+  have hb := bitsUsed_orbit n j
+  split
+  · rename_i he
+    have := flat_gap_bound hij he.symm hd hw
+    dsimp [w] at this; omega
+  · have hlt : w < fastCount j+2 := by
+      by_contra! hn
+      have hu := (boundary_low_iff w _ _).mp hw
+      have hs (x : ℕ) (hx : x≤j) : wordAt x < 2^w :=
+        (word_width x).trans_le (Nat.pow_le_pow_right (by decide) (by have := fastCount_mono hx; omega))
+      rw [Nat.mod_eq_of_lt (hs i hij.le),Nat.mod_eq_of_lt (hs j le_rfl)] at hu
+      exact hij.ne (wordAt_injective hu)
+    dsimp [w] at hlt; omega
+
+theorem repeat_cost_sharp :
+    (∀ d≤1, boundaryAt (0+d)%4=boundaryAt (5+d)%4) ∧ fastCount 6=3 ∧
+    (∀ d≤1, boundaryAt (12+d)%4=boundaryAt (13+d)%4) ∧
+    fastCount 12=fastCount 13 ∧ fastCount 14=4 := by
+  refine ⟨?_,by decide +kernel,?_,by decide +kernel,by decide +kernel⟩ <;>
+    intro d hd <;> interval_cases d <;> decide +kernel
+
+/-- Positions with the same low word exactly d blocks later. -/
+def lagMatches (w N d : ℕ) : Finset ℕ :=
+  (Finset.range N).filter fun i => i+d<N ∧ boundaryAt i%2^w=boundaryAt (i+d)%2^w
+
+private def translated (w N a s : ℕ) :=
+  ((Finset.range N).filter fun i => boundaryAt i%2^w=a).image (·+s)
+
+private theorem overlap_bound (w N s t : ℕ) (hst : s≤t) :
+    (∑ a ∈ Finset.range (2^w), (translated w N a s ∩ translated w N a t).card) ≤
+      (lagMatches w N (t-s)).card := by
+  let f := fun i => boundaryAt i%2^w
+  have hm : Set.MapsTo f (↑(lagMatches w N (t-s))) (↑(Finset.range (2^w))) :=
+    fun _ _ => Finset.mem_range.mpr (Nat.mod_lt _ (by positivity))
+  rw [Finset.card_eq_sum_card_fiberwise hm]
+  apply Finset.sum_le_sum
+  intro a _
+  apply le_trans _ (Finset.card_image_le (f:=fun i => i+t))
+  apply Finset.card_le_card
+  intro x hx
+  obtain ⟨hs,ht⟩ := Finset.mem_inter.mp hx
+  obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp ht
+  obtain ⟨j,hj,he⟩ := Finset.mem_image.mp hs
+  obtain ⟨hi,ha⟩ := Finset.mem_filter.mp hi
+  obtain ⟨hj,hb⟩ := Finset.mem_filter.mp hj
+  refine Finset.mem_image.mpr ⟨i,Finset.mem_filter.mpr ⟨?_,ha⟩,rfl⟩
+  apply Finset.mem_filter.mpr
+  rw [show i+(t-s)=j by omega]
+  exact ⟨hi,Finset.mem_range.mp hj,ha.trans hb.symm⟩
+
+private theorem spread_word (w N a : ℕ) (S : Finset ℕ) (hs : S ⊆ Finset.range N) :
+    S.card^2*lowVisits w N a^2 ≤
+      2*N*(∑ s ∈ S, ∑ t ∈ S, (translated w N a s ∩ translated w N a t).card) := by
+  let I := Finset.range (2*N)
+  let U := translated w N a
+  let f := fun x s => if x ∈ U s then (1:ℕ) else 0
+  have hu (s : ℕ) (h : s ∈ S) : U s ⊆ I := by
+    intro x hx
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hx
+    have := Finset.mem_range.mp (Finset.mem_filter.mp hi).1
+    have := Finset.mem_range.mp (hs h)
+    exact Finset.mem_range.mpr (by omega)
+  have he (s : ℕ) (h : s ∈ S) : ∑ x ∈ I, f x s = lowVisits w N a := by
+    have hh : (I.filter fun x => x ∈ U s) = U s := by
+      ext x; simp; exact fun hx => hu s h hx
+    unfold f
+    rw [← Finset.card_filter,hh]
+    exact Finset.card_image_of_injective _ (fun _ _ h => Nat.add_right_cancel h)
+  have hc := Finset.sum_mul_sq_le_sq_mul_sq I (fun _ => (1:ℕ)) (fun x => ∑ s ∈ S, f x s)
+  simp only [one_mul,one_pow,Finset.sum_const,smul_eq_mul,mul_one] at hc
+  rw [Finset.sum_comm,Finset.sum_congr rfl he,Finset.sum_const,smul_eq_mul,mul_pow] at hc
+  apply hc.trans
+  rw [show I.card=2*N by simp [I]]
+  apply Nat.mul_le_mul_left
+  simp_rw [sq,Finset.sum_mul_sum]
+  rw [Finset.sum_comm]
+  apply Finset.sum_le_sum
+  intro s h
+  rw [Finset.sum_comm]
+  apply Finset.sum_le_sum
+  intro t _
+  have hh : (I.filter fun x => x ∈ U s ∧ x ∈ U t) = U s ∩ U t := by
+    ext x
+    simp only [Finset.mem_filter,Finset.mem_inter]
+    exact and_iff_right_of_imp fun hx => hu s h hx.1
+  change _ ≤ (U s ∩ U t).card
+  rw [← hh,Finset.card_filter]
+  apply Finset.sum_le_sum
+  intro x _
+  unfold f
+  by_cases h₁ : x ∈ U s <;> by_cases h₂ : x ∈ U t <;> simp [h₁,h₂]
+
+/-- Only the total overlap over shifts from each offset matters. -/
+theorem lag_sieve {w N K : ℕ} {S : Finset ℕ} (hs : S ⊆ Finset.range N)
+    (h : ∀ s ∈ S, (∑ t ∈ S with s≤t, (lagMatches w N (t-s)).card) ≤ K) :
+    S.card^2*lowCollisions w N ≤ 4*N*(S.card*K) := by
+  let g := fun s t => ∑ a ∈ Finset.range (2^w),
+    (translated w N a s ∩ translated w N a t).card
+  let f := fun s t => if s≤t then (lagMatches w N (t-s)).card else 0
+  have hu : (∑ s ∈ S, ∑ t ∈ S, f s t) ≤ S.card*K := by
+    rw [← smul_eq_mul,← Finset.sum_const]
+    apply Finset.sum_le_sum
+    intro s ha
+    simpa only [Finset.sum_filter,f] using h s ha
+  unfold lowCollisions
+  rw [Finset.mul_sum]
+  apply le_trans (Finset.sum_le_sum fun a _ => spread_word w N a S hs)
+  rw [← Finset.mul_sum,Finset.sum_comm,show 4*N*(S.card*K)=2*N*(S.card*K+S.card*K) by ring]
+  apply Nat.mul_le_mul_left
+  calc
+    _ ≤ ∑ s ∈ S, ∑ t ∈ S, (f s t+f t s) := by
+      apply Finset.sum_le_sum
+      intro s _
+      rw [Finset.sum_comm]
+      apply Finset.sum_le_sum
+      intro t _
+      change g s t ≤ _
+      unfold f
+      rcases le_total s t with hl|hl
+      · rw [ite_eq_left hl]; exact (overlap_bound w N s t hl).trans (Nat.le_add_right ..)
+      · have he : g s t=g t s := by unfold g; simp_rw [Finset.inter_comm _ (translated w N _ t)]
+        rw [he,ite_eq_left hl]; exact (overlap_bound w N t s hl).trans (Nat.le_add_left ..)
+    _ ≤ _ := by
+      simp_rw [Finset.sum_add_distrib]
+      exact Nat.add_le_add hu ((Finset.sum_comm ..).le.trans hu)
+
+/-- Failure forces a large sum of matches along differences from a
+single member of every nonempty offset set, even counting zero once. -/
+theorem lag_mass_of_failure (h : ¬ Collatz.S.S0102) (B E : ℕ) :
+    ∃ e≥E, ∀ S ⊆ Finset.range (2^e), 0<S.card → ∃ s ∈ S,
+      S.card*2^(e/45+B) < ∑ t ∈ S with s≤t, (lagMatches e (2^e) (t-s)).card := by
+  obtain ⟨e,he,hc⟩ := many_low_collisions_of_failure h (B+2) E
+  refine ⟨e,he,?_⟩
+  intro S hs hp
+  by_contra! hb
+  apply (not_lt.mpr (lag_sieve hs hb))
+  rw [show e+e/45+(B+2)=e+(e/45+B)+2 by omega,pow_add,pow_add 2 e] at hc
+  apply lt_of_eq_of_lt _ (Nat.mul_lt_mul_of_pos_left hc (by positivity : 0<S.card^2))
+  ring
+
+/-- One progression per scale suffices. Its total match count, including
+lag zero, need only be linear in the sample length. -/
+theorem density_of_lag_progressions
+    (h : ∃ B E : ℕ, ∀ e≥E, ∃ p : ℕ, 0<p ∧ p≤2^(e/45) ∧
+      (∑ d ∈ Finset.range (2^(e-e/45)), (lagMatches e (2^e) (d*p)).card) ≤ 2^(e+B)) :
+    Collatz.S.S0102 := by
+  obtain ⟨B,E,hE⟩ := h
+  by_contra hn
+  obtain ⟨e,he,hl⟩ := lag_mass_of_failure hn B E
+  obtain ⟨p,hp,hu,hs⟩ := hE e he
+  let L := 2^(e-e/45)
+  have hx : L*2^(e/45)=2^e := by unfold L; rw [← pow_add,Nat.sub_add_cancel (by omega)]
+  let S := (Finset.range L).image (·*p)
+  have hi : S ⊆ Finset.range (2^e) := by
+    intro s h
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp h
+    exact Finset.mem_range.mpr ((Nat.mul_lt_mul_of_pos_right (Finset.mem_range.mp hi) hp).trans_le
+      ((Nat.mul_le_mul_left L hu).trans_eq hx))
+  have hc : S.card=L := by
+    unfold S
+    rw [Finset.card_image_of_injective _ (fun _ _ h => Nat.eq_of_mul_eq_mul_right hp h),
+      Finset.card_range]
+  obtain ⟨s,hs',ha⟩ := hl S hi (by rw [hc]; unfold L; positivity)
+  obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hs'
+  rw [hc,pow_add 2 (e/45),← mul_assoc,hx,← pow_add] at ha
+  apply (not_lt.mpr hs)
+  apply ha.trans_le
+  unfold S
+  rw [Finset.sum_filter,Finset.sum_image (fun _ _ _ _ h => Nat.eq_of_mul_eq_mul_right hp h),
+    ← Finset.sum_filter]
+  apply Finset.sum_le_sum_of_injOn (·-i)
+  · intro j hj k hk he
+    have := Nat.le_of_mul_le_mul_right (Finset.mem_filter.mp hj).2 hp
+    have := Nat.le_of_mul_le_mul_right (Finset.mem_filter.mp hk).2 hp
+    dsimp at he; omega
+  · intro d hd
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hd
+    exact Finset.mem_range.mpr ((Nat.sub_le ..).trans_lt (Finset.mem_range.mp (Finset.mem_filter.mp hj).1))
+  · intro j _; simp only [Nat.sub_mul,le_refl]
+  · intros; omega
 
 end Collatz.P.S0102Aux
