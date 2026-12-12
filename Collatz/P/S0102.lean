@@ -4,8 +4,8 @@ import Mathlib.Combinatorics.Pigeonhole
 
 /-! Partial S0102 results for the CL7 orbit of 71.
 Finite density through 1736720, conditional density criteria and
-unconditional odd surplus bounds. Sparse phase tests at the end give
-weighted tail bounds and exact counts. Leading bits index disjoint windows. -/
+unconditional odd surplus bounds. Sparse phase tests and first recoveries
+give sufficient conditions on the frequencies of exceptional starts. -/
 
 namespace Collatz.P.S0102Aux
 
@@ -34,6 +34,11 @@ local notation "P₇" => clMul 7
 
 private lemma pow2_mono {m n:ℕ} (h : m≤n) : 2^m≤2^n :=
   Nat.pow_le_pow_right (by decide) h
+
+private lemma dyadic_range {E n:ℕ} (h : 2^E≤n) :
+    ∃ e≥E, 2^e≤n ∧ n<2^(e+1) := by
+  have hn := ((Nat.two_pow_pos _).trans_le h).ne'
+  exact ⟨_,(le_log_iff_pow_le (by decide) hn).mpr h,pow_log_le_self _ hn,lt_pow_log (by decide) n⟩
 
 def pack (x : Bool × ℕ) : ℕ := (if x.1 then 1 else 0) ^^^ (2*x.2)
 
@@ -657,14 +662,15 @@ theorem fastCount_eq_shortCount (i:ℕ) : F i=shortCount i := by
   | zero => rfl
   | succ i ih => simp only [fastCount, shortCount, ih, fast_test]
 
+private lemma time_ge (i:ℕ) : i≤T₇ i := by
+  induction i with
+  | zero => simp [blockTime]
+  | succ i ih =>
+    rcases step_length (B₇ i) with h | h <;> rw [blockTime,h] <;> omega
+
 private lemma locate_block {k:ℕ} (hk : 3≤k) :
     ∃ i, T₇ i≤k ∧ k<T₇ (i+1) := by
-  have hlow (i:ℕ) : i≤T₇ i := by
-    induction i with
-    | zero => simp [blockTime]
-    | succ i ih =>
-      rcases step_length (B₇ i) with h | h <;> rw [blockTime,h] <;> omega
-  have hex : ∃ j,k<T₇ (j+1) := ⟨k,by have := hlow (k+1); omega⟩
+  have hex : ∃ j,k<T₇ (j+1) := ⟨k,by have := time_ge (k+1); omega⟩
   refine ⟨Nat.find hex, ?_, Nat.find_spec hex⟩
   cases h : Nat.find hex with
   | zero => exact hk
@@ -677,28 +683,12 @@ private lemma blockTime_mono : Monotone T₇ := by
   rw [blockTime]
   exact Nat.le_add_right _ _
 
-private lemma density_inside_block {k i:ℕ} (hi : T₇ i≤k)
-    (hj : k<T₇ (i+1)) (hs : 2*i+21≤11*F i) :
-    11*k≤20*O k := by
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
-  have ho := odd_identity i
-  have hlen := step_length (B₇ i)
-  rw [blockTime] at hj
-  have hc := count_add 71 (T₇ i) (k-T₇ i)
-  rw [show T₇ i+(k-T₇ i)=k by omega] at hc
-  omega
-
-theorem density_of_eventual_fastCount
-    (h : ∃ I : ℕ, ∀ i≥I, 2*i+21≤11*F i) : S0102 := by
-  obtain ⟨I, hI⟩ := h
-  refine ⟨T₇ I, fun k hk => ?_⟩
-  have hthree : 3≤k := le_trans (blockTime_mono (Nat.zero_le I)) hk
-  obtain ⟨i, hi, hj⟩ := locate_block hthree
-  have hii : I ≤ i := by
-    by_contra! hlt
-    exact (Nat.not_le_of_lt hj) ((blockTime_mono (Nat.succ_le_of_lt hlt)).trans hk)
-  exact density_inside_block hi hj (hI i hii)
+private lemma locate_after {n k:ℕ} (hk : T₇ n≤k) :
+    ∃ i≥n, T₇ i≤k ∧ k<T₇ (i+1) := by
+  obtain ⟨i,hi,hj⟩ := locate_block ((blockTime_mono (Nat.zero_le _)).trans hk)
+  refine ⟨i,?_,hi,hj⟩
+  by_contra! h
+  exact (not_lt.mpr ((blockTime_mono (Nat.succ_le_of_lt h)).trans hk)) hj
 
 private lemma fastCount_lipschitz (i j:ℕ) :
     F (i+j)≤F i+j := by
@@ -715,53 +705,6 @@ theorem interpolate_fastCount {a i b:ℕ} (hi : a ≤ i) (hj : i≤b)
   have hright := fastCount_lipschitz i (b-i)
   rw [show i+(b-i)=b by omega] at hright
   omega
-
-/-- One checkpoint per doubling. -/
-theorem density_of_dyadic_fastCount
-    (h : ∃ E : ℕ, ∀ e≥E, 4*2^e+25≤13*F (2^e)) : S0102 := by
-  obtain ⟨E, hE⟩ := h
-  refine density_of_eventual_fastCount ⟨2^E, fun i hi => ?_⟩
-  let e := log 2 i
-  have hpos : 0 < i := (by positivity : 0<(2:ℕ)^E).trans_le hi
-  have hlo : 2^e ≤ i := pow_log_le_self _ hpos.ne'
-  have hhi : i<2^(e+1) := lt_pow_log (by decide) _
-  have hge : E≤e := by
-    by_contra! hlt
-    have := pow2_mono (show e+1≤E by omega)
-    omega
-  have ha := hE e hge
-  have hb := hE (e+1) (by omega)
-  rw [pow_succ'] at hb hhi
-  apply interpolate_fastCount hlo (Nat.le_of_lt hhi)
-  omega
-
-/-- A second checkpoint lowers the threshold to 1/4. -/
-theorem density_of_quarter_checkpoints
-    (h : ∃ E : ℕ, ∀ e≥E, let n := 2^e
-      2*n+8≤4*F (2*n) ∧ 3*n+8≤4*F (3*n)) : S0102 := by
-  obtain ⟨E, hE⟩ := h
-  refine density_of_eventual_fastCount ⟨2^(E+1), fun i hi => ?_⟩
-  let d := log 2 i
-  have hpos : 0 < i := (by positivity : 0<(2:ℕ)^(E+1)).trans_le hi
-  have hlo : 2^d ≤ i := pow_log_le_self 2 hpos.ne'
-  have hhi : i<2^(d+1) := lt_pow_log (by decide) _
-  have hd : E+1≤d := by
-    by_contra! hlt
-    have := pow2_mono (show d+1≤E+1 by omega)
-    omega
-  let n := (2:ℕ)^(d-1)
-  have hd' : 2^d=2*n := by
-    change 2^d=2*2^(d-1)
-    conv_lhs => rw [show d=(d-1)+1 by omega,pow_succ']
-  obtain ⟨ha, hb⟩ := hE (d-1) (by omega)
-  have hc := (hE d (by omega)).1
-  change 2*n+8≤4*F (2*n) at ha
-  change 3*n+8≤4*F (3*n) at hb
-  rw [pow_succ', hd'] at hhi
-  rw [hd'] at hlo hc
-  by_cases hmid : i≤3*n
-  · exact interpolate_fastCount hlo hmid (by omega)
-  · exact interpolate_fastCount (show 3*n ≤ i by omega) (Nat.le_of_lt hhi) (by omega)
 
 /-- Toggle the last bit to encode a fast step as appending one. -/
 def prefixWord (i:ℕ) : ℕ := W i ^^^ 1
@@ -882,37 +825,6 @@ theorem rank_of_linear_schedule {e m:ℕ} (he : 2≤e) (hm : m≤F (2^e))
       · exact (show r+1≤F (t r) by omega).trans
           (fastCount_mono (ht.monotone (Nat.le_succ r)))
   exact reach m le_rfl
-
-theorem density_of_rank_deadlines
-    (h : ∃ M : ℕ, ∀ m≥M, ∃ t, m+1≤F t ∧ 2*t+19≤11*m) :
-    S0102 := by
-  obtain ⟨M, hM⟩ := h
-  obtain ⟨T,hT,_⟩ := hM M le_rfl
-  refine density_of_eventual_fastCount ⟨T, fun i hi => ?_⟩
-  have hm : M≤F i := (Nat.le_succ M).trans (hT.trans (fastCount_mono hi))
-  obtain ⟨t, hr, htime⟩ := hM (F i) hm
-  have hlt : i<t := by
-    by_contra! hle
-    have := fastCount_mono hle
-    omega
-  omega
-
-/-- A prefix reserve pays for later raw steps. -/
-theorem density_from_accumulated_count {n k:ℕ} (hstart : T₇ n≤k)
-    (hbudget : k+60≤40*F n) : 11*k≤20*O k := by
-  obtain ⟨i, hi, hj⟩ := locate_block ((blockTime_mono (Nat.zero_le n)).trans hstart)
-  have hni : n ≤ i := by
-    by_contra! hlt
-    exact (Nat.not_le_of_lt hj) ((blockTime_mono (Nat.succ_le_of_lt hlt)).trans hstart)
-  have hf := fastCount_mono hni
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
-  have ho := odd_identity i
-  have hlen := step_length (B₇ i)
-  rw [blockTime] at hj
-  have hc := count_add 71 (T₇ i) (k-T₇ i)
-  rw [show T₇ i+(k-T₇ i)=k by omega] at hc
-  omega
 
 /-! Boundary polynomial (1+x)u+x. A short step trades x for P=1+x+x². -/
 
@@ -1505,20 +1417,6 @@ theorem quarter_iff_sparse_degree {n:ℕ} (hn : 4≤n) :
   rw [← budget_iff_sparse_degree n _ (by omega)]
   omega
 
-theorem density_of_sparse_degree
-    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
-      2^(2*q+2)≤δ^[q] (4 ^^^ 2^(7*q/4)) ∧
-      2^(2*(3*q)+2)≤δ^[3*q] (4 ^^^ 2^(7*(3*q)/4))) : S0102 := by
-  obtain ⟨E,hE⟩ := h
-  refine density_of_quarter_checkpoints ⟨max E 2, fun e he => ?_⟩
-  have heE : E≤e := (le_max_left ..).trans he
-  have he2 : 2≤e := (le_max_right ..).trans he
-  have hq : 4≤(2:ℕ)^e := pow2_mono he2
-  constructor
-  · apply (quarter_iff_sparse_degree (n:=2*2^e) (by omega)).mpr
-    simpa only [pow_succ' 2 e] using (hE (e+1) (by omega)).1
-  · exact (quarter_iff_sparse_degree (n:=3*2^e) (by omega)).mpr (hE e heE).2
-
 private lemma P_iter_pow_two (e v:ℕ) :
     (P₇)^[2^e] v=v ^^^ 2^(2^e)*v ^^^ 2^(2*2^e)*v := by
   let q := (2:ℕ)^e
@@ -1557,22 +1455,6 @@ private lemma P_iter_three_pow_two (e:ℕ) :
     simp only [xor_assoc,← xor_assoc c c,xor_self₇,zero_xor,
       ← xor_assoc u u]
   exact cancel ..
-
-/-- Three- and five-bit endpoint masks suffice. -/
-theorem density_of_sparse_pairs
-    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
-      (∃ s≥2,δ^[q] 4 ^^^ δ^[q] (4 ^^^ 2^(7*q/4)) =
-        2^s*(1 ^^^ 2^q ^^^ 2^(2*q))) ∧
-      (∃ s≥2,δ^[3*q] 4 ^^^ δ^[3*q] (4 ^^^ 2^(7*(3*q)/4)) =
-        2^s*(1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q)))) : S0102 := by
-  obtain ⟨E,hE⟩ := h
-  refine density_of_quarter_checkpoints ⟨E, fun e he => ?_⟩
-  constructor
-  · have hh := (hE (e+1) (by omega)).1
-    rw [← pow_succ', quarter_iff_endpoint, P_iter_pow_two]
-    simpa only [mul_one] using hh
-  · rw [quarter_iff_endpoint, P_iter_three_pow_two]
-    exact (hE e he).2
 
 private lemma no_parent_orbit {v:ℕ} (hv : modP v=(false,false)) (ho : v%2=1) :
     Injective (fun i : ℕ => δ^[i] v) := by
@@ -1877,17 +1759,10 @@ theorem density_iff_phase_budget :
   constructor
   · rintro ⟨K,hK⟩
     refine ⟨K,fun i hi => (entire_block_iff i).mp (fun r _ => hK _ ?_)⟩
-    have ht := time_identity i
-    have hc : shortCount i ≤ i := by
-      rw [← fastCount_eq_shortCount]
-      simpa [fastCount] using fastCount_lipschitz 0 i
-    omega
+    exact hi.trans ((time_ge i).trans (Nat.le_add_right ..))
   · rintro ⟨I,hI⟩
     refine ⟨T₇ I,fun k hk => ?_⟩
-    obtain ⟨i,hi,hj⟩ := locate_block ((blockTime_mono (Nat.zero_le I)).trans hk)
-    have hii : I ≤ i := by
-      by_contra! hlt
-      exact (not_lt.mpr ((blockTime_mono (Nat.succ_le_of_lt hlt)).trans hk)) hj
+    obtain ⟨i,hii,hi,hj⟩ := locate_after hk
     rw [blockTime] at hj
     have hh := (entire_block_iff i).mpr (hI i hii) (k-T₇ i) (by omega)
     rwa [show T₇ i+(k-T₇ i)=k by omega] at hh
@@ -1914,6 +1789,87 @@ theorem density_of_fastCount_margin_three
   have := blockFee_le i
   have := hI i hi
   omega
+
+theorem density_of_eventual_fastCount
+    (h : ∃ I : ℕ, ∀ i≥I, 2*i+21≤11*F i) : S0102 := by
+  obtain ⟨I,hI⟩ := h
+  exact density_of_fastCount_margin_three ⟨I,fun i hi => by have := hI i hi; omega⟩
+
+/-- One checkpoint per doubling. -/
+theorem density_of_dyadic_fastCount
+    (h : ∃ E : ℕ, ∀ e≥E, 4*2^e+25≤13*F (2^e)) : S0102 := by
+  obtain ⟨E, hE⟩ := h
+  refine density_of_eventual_fastCount ⟨2^E, fun i hi => ?_⟩
+  obtain ⟨e,hge,hlo,hhi⟩ := dyadic_range hi
+  have ha := hE e hge
+  have hb := hE (e+1) (by omega)
+  rw [pow_succ'] at hb hhi
+  apply interpolate_fastCount hlo (Nat.le_of_lt hhi)
+  omega
+
+/-- A second checkpoint lowers the threshold to 1/4. -/
+theorem density_of_quarter_checkpoints
+    (h : ∃ E : ℕ, ∀ e≥E, let n := 2^e
+      2*n+8≤4*F (2*n) ∧ 3*n+8≤4*F (3*n)) : S0102 := by
+  obtain ⟨E, hE⟩ := h
+  refine density_of_eventual_fastCount ⟨2^(E+1), fun i hi => ?_⟩
+  obtain ⟨_|e,he,hlo,hhi⟩ := dyadic_range hi
+  · omega
+  let n := (2:ℕ)^e
+  have hd' : 2^(e+1)=2*n := pow_succ' 2 e
+  obtain ⟨ha,hb⟩ := hE e (by omega)
+  have hc := (hE (e+1) (by omega)).1
+  change 2*n+8≤4*F (2*n) at ha
+  change 3*n+8≤4*F (3*n) at hb
+  rw [pow_succ', hd'] at hhi
+  rw [hd'] at hlo hc
+  by_cases hmid : i≤3*n
+  · exact interpolate_fastCount hlo hmid (by omega)
+  · exact interpolate_fastCount (show 3*n ≤ i by omega) (Nat.le_of_lt hhi) (by omega)
+
+theorem density_of_rank_deadlines
+    (h : ∃ M : ℕ, ∀ m≥M, ∃ t, m+1≤F t ∧ 2*t+19≤11*m) :
+    S0102 := by
+  obtain ⟨M, hM⟩ := h
+  obtain ⟨T,hT,_⟩ := hM M le_rfl
+  refine density_of_eventual_fastCount ⟨T, fun i hi => ?_⟩
+  have hm : M≤F i := (Nat.le_succ M).trans (hT.trans (fastCount_mono hi))
+  obtain ⟨t, hr, htime⟩ := hM (F i) hm
+  have hlt : i<t := by
+    by_contra! hle
+    have := fastCount_mono hle
+    omega
+  omega
+
+theorem density_of_sparse_degree
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      2^(2*q+2)≤δ^[q] (4 ^^^ 2^(7*q/4)) ∧
+      2^(2*(3*q)+2)≤δ^[3*q] (4 ^^^ 2^(7*(3*q)/4))) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  refine density_of_quarter_checkpoints ⟨max E 2, fun e he => ?_⟩
+  have heE : E≤e := (le_max_left ..).trans he
+  have he2 : 2≤e := (le_max_right ..).trans he
+  have hq : 4≤(2:ℕ)^e := pow2_mono he2
+  constructor
+  · apply (quarter_iff_sparse_degree (n:=2*2^e) (by omega)).mpr
+    simpa only [pow_succ' 2 e] using (hE (e+1) (by omega)).1
+  · exact (quarter_iff_sparse_degree (n:=3*2^e) (by omega)).mpr (hE e heE).2
+
+/-- Three- and five-bit endpoint masks suffice. -/
+theorem density_of_sparse_pairs
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      (∃ s≥2,δ^[q] 4 ^^^ δ^[q] (4 ^^^ 2^(7*q/4)) =
+        2^s*(1 ^^^ 2^q ^^^ 2^(2*q))) ∧
+      (∃ s≥2,δ^[3*q] 4 ^^^ δ^[3*q] (4 ^^^ 2^(7*(3*q)/4)) =
+        2^s*(1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q)))) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  refine density_of_quarter_checkpoints ⟨E, fun e he => ?_⟩
+  constructor
+  · have hh := (hE (e+1) (by omega)).1
+    rw [← pow_succ', quarter_iff_endpoint, P_iter_pow_two]
+    simpa only [mul_one] using hh
+  · rw [quarter_iff_endpoint, P_iter_three_pow_two]
+    exact (hE e he).2
 
 theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
     seed≠71 ∧ seed%2^N=71%2^N ∧
@@ -3031,14 +2987,16 @@ private lemma digitShorts_mono (n j v:ℕ) : σ n v≤σ (n+j) v := by
     exact Nat.add_le_add_left (ih _) _
 
 private lemma partial_surplus (s : State) (a j:ℕ) (hj : j<step3Steps (s,a)) :
-    j≤1+2*stateOffset s+2*oddCount CL7 (lift (s,a)) j := by
+    j≤1+2*stateOffset s+2*oddCount CL7 (lift (s,a)) j ∧
+    2*stateOffset s+2*oddCount CL7 (lift (s,a)) j≤j+4 := by
   have hj8 : j<8 := by have := step_length (s,a); omega
   rw [lift_local_count s a j hj8.le]
   let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
   have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
     dsimp only [d]; cases s <;> simp [step3Steps, Nat.mod_mod_of_dvd]
   have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val<step3Steps (u,b.val) →
-      t.val≤1+2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val := by
+      t.val≤1+2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val ∧
+      2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val≤t.val+4 := by
     cases u <;> revert b <;> decide +kernel
   exact hc s d ⟨j,hj8⟩ (hl ▸ hj)
 
@@ -3064,7 +3022,7 @@ private lemma bad_group_implies_thin {t a:ℕ} (h : badGroup t a) :
   have hstart : CL7^[3+elapsed x i] (familySeed 0 a)=lift (step3^[i] x) := by
     rw [add_comm,iter_add,family_reaches]
     exact lift_elapsed x i
-  have hphase := partial_surplus (step3^[i] x).1 (step3^[i] x).2 r.val hrange
+  have hphase := (partial_surplus (step3^[i] x).1 (step3^[i] x).2 r.val hrange).1
   change r.val≤1+2*stateOffset (step3^[i] x).1+2*oddCount CL7 (lift (step3^[i] x)) r.val at hphase
   rw [hstart] at hh
   change 20*(oddCount CL7 (familySeed 0 a) 3+oddCount CL7 (lift x) (elapsed x i)+_)<_ at hh
@@ -3085,22 +3043,16 @@ theorem density_iff_zero_avoids_bad_groups :
     induction i with
     | zero => rfl
     | succ i ih => rw [elapsed,blockTime,← add_assoc,ih]; rfl
-  have hl (i:ℕ) : i≤T₇ i := by
-    have h := elapsed_bounds (.s0,1) i
-    rw [← ht]; omega
   constructor
   · rintro ⟨K,hK⟩
     refine ⟨K,fun t hT hh => ?_⟩
     obtain ⟨j,r,_,h⟩ := hh
     simp only [hx,ht,familySeed_zero] at h
-    have hb := hl (11*t+j.val)
+    have hb := time_ge (11*t+j.val)
     exact (not_lt.mpr (hK _ (by omega))) h
   · rintro ⟨T,hT⟩
     refine ⟨T₇ (11*T),fun k hk => ?_⟩
-    obtain ⟨i,hi,hj⟩ := locate_block ((blockTime_mono (Nat.zero_le _)).trans hk)
-    have hge : 11*T ≤ i := by
-      by_contra! hp
-      exact (not_lt.mpr ((blockTime_mono (Nat.succ_le_of_lt hp)).trans hk)) hj
+    obtain ⟨i,hge,hi,hj⟩ := locate_after hk
     rw [blockTime] at hj
     have hs := step_length (B₇ i)
     by_contra! hfail
@@ -3310,7 +3262,7 @@ theorem family_history_count (m n:ℕ) :
 /-- Each completed short adds four to the surplus. -/
 theorem prefix_surplus_ge_four_shorts (i j:ℕ) (hj : j<step3Steps (B₇ i)) :
     T₇ i+j+4*F i≤2*O (T₇ i+j) := by
-  have hp := partial_surplus (B₇ i).1 (B₇ i).2 j hj
+  have hp := (partial_surplus (B₇ i).1 (B₇ i).2 j hj).1
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   rw [count_add,odd_identity,reaches_block]
@@ -3522,18 +3474,6 @@ theorem density_iff_no_bad_certificate :
     apply hK l (by omega) (by rw [hl]; exact (rawWord_weight k 71) ▸ h)
     apply (parity_certificate_iff l 71).mp; rw [hl]
 
-private lemma upper_phase (s : State) (a j:ℕ) (hj : j<step3Steps (s,a)) :
-    2*stateOffset s+2*oddCount CL7 (lift (s,a)) j≤j+4 := by
-  have hj8 : j<8 := by have := step_length (s,a); omega
-  rw [lift_local_count s a j hj8.le]
-  let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
-  have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
-    dsimp only [d]; cases s <;> simp [step3Steps,Nat.mod_mod_of_dvd]
-  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val<step3Steps (u,b.val) →
-      2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val≤t.val+4 := by
-    cases u <;> revert b <;> decide +kernel
-  exact hc s d ⟨j,hj8⟩ (hl ▸ hj)
-
 private lemma surplus_at_block (i k:ℕ) (hi : T₇ i≤k) (hj : k<T₇ (i+1)) :
     k+4*F i≤2*O k ∧
     2*O k≤k+4*F i+5 := by
@@ -3544,22 +3484,31 @@ private lemma surplus_at_block (i k:ℕ) (hi : T₇ i≤k) (hj : k<T₇ (i+1)) :
   have hl := prefix_surplus_ge_four_shorts i j hstep
   rw [htime] at hl
   refine ⟨hl,?_⟩
-  have hp := upper_phase (B₇ i).1 (B₇ i).2 j hstep
+  have hp := (partial_surplus (B₇ i).1 (B₇ i).2 j hstep).2
   change 2*stateOffset (B₇ i).1+2*oddCount CL7 (lift (B₇ i)) j≤j+4 at hp
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   rw [← htime,count_add,odd_identity,reaches_block]
   omega
 
+private lemma raw_half {k:ℕ} (h : 3≤k) : k≤2*O k := by
+  obtain ⟨i,hi,hj⟩ := locate_block h
+  have := (surplus_at_block i k hi hj).1
+  omega
+
+/-- A prefix reserve pays for later raw steps. -/
+theorem density_from_accumulated_count {n k:ℕ} (hstart : T₇ n≤k)
+    (hbudget : k+60≤40*F n) : 11*k≤20*O k := by
+  obtain ⟨i,hni,hi,hj⟩ := locate_after hstart
+  have := fastCount_mono hni
+  have := (surplus_at_block i k hi hj).1
+  omega
+
 /-- The odd surplus drops by at most five after time three. -/
 theorem raw_surplus_drawdown {j k:ℕ} (hj : 3≤j) (hjk : j≤k) :
     2*O j+k≤2*O k+j+5 := by
   obtain ⟨a,ha,hb⟩ := locate_block hj
-  obtain ⟨b,hc,hd⟩ := locate_block (hj.trans hjk)
-  have hle : a≤b := by
-    by_contra! h
-    have : T₇ (b+1)≤T₇ a := blockTime_mono (Nat.succ_le_of_lt h)
-    omega
+  obtain ⟨b,hle,hc,hd⟩ := locate_after (ha.trans hjk)
   have := (surplus_at_block a j ha hb).2
   have := (surplus_at_block b k hc hd).1
   have := fastCount_mono hle
@@ -3568,6 +3517,20 @@ theorem raw_surplus_drawdown {j k:ℕ} (hj : 3≤j) (hjk : j≤k) :
 /-- The bound five is attained between prefix lengths 21 and 30. -/
 theorem raw_surplus_drawdown_sharp :
     2*O 21+30=2*O 30+21+5 := by decide +kernel
+
+private lemma raw_count_interval {a b:ℕ} (hab : a≤b) :
+    O a≤O b ∧
+    O b+a≤O a+b := by
+  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [← add_assoc,oddCount]
+    have := mod_lt (CL7^[a+d] 71) (by decide : 0<2)
+    omega
+
+private lemma odd_le (k:ℕ) : O k≤k := by
+  simpa [oddCount] using (raw_count_interval (Nat.zero_le k)).2
 
 private lemma cover_by_certificate {l : List Bool} {m k:ℕ}
     (hm : parityWeight l=m) (hshort : 11*l.length+55≤19*m)
@@ -3580,11 +3543,7 @@ private lemma cover_by_certificate {l : List Bool} {m k:ℕ}
   by_cases h : k≤l.length
   · omega
   have hinit : 3≤l.length := by
-    have hb (j:ℕ) : O j≤j := by
-      induction j with
-      | zero => rfl
-      | succ j ih => rw [oddCount]; have := mod_lt (CL7^[j] 71) (by decide : 0<2); omega
-    have := hb l.length; omega
+    have := odd_le l.length; omega
   have := raw_surplus_drawdown hinit (by omega : l.length≤k)
   omega
 
@@ -3621,21 +3580,14 @@ theorem density_of_sparse_parity_certificates
   obtain ⟨E,hE⟩ := h
   refine ⟨4*2^E+3,fun k hk => ?_⟩
   let m := O k
-  obtain ⟨i,hi,hj⟩ := locate_block (by omega : 3≤k)
-  have hl := (surplus_at_block i k hi hj).1
-  change k+4*F i≤2*m at hl
-  let e := log 2 m-1
+  have hl : k≤2*m := raw_half (by omega)
+  obtain ⟨_|e,he,hlow,hhigh⟩ := dyadic_range (show 2^(E+1)≤m by rw [pow_succ']; omega)
+  · omega
   let q := (2:ℕ)^e
-  have hm : 2^(E+1)≤m := by rw [pow_succ']; omega
-  have hlog := (le_log_iff_pow_le (by decide : 1<2) (by omega : m≠0)).mpr hm
-  have he : E≤e := by dsimp [e]; omega
-  have eqlog : log 2 m=e+1 := by dsimp [e]; omega
   have hp : 2^(e+1)=2*q := pow_succ' 2 e
-  have hlow := pow_log_le_self 2 (by omega : m≠0)
-  have hhigh := lt_pow_log (by decide : 1<2) m
-  rw [eqlog,hp] at hlow
-  rw [eqlog,pow_succ' 2 (e+1),hp] at hhigh
-  obtain ⟨hw₂,hw₃⟩ := hE e he
+  rw [hp] at hlow
+  rw [pow_succ' 2 (e+1),hp] at hhigh
+  obtain ⟨hw₂,hw₃⟩ := hE e (by omega)
   by_cases hcase : m<3*q
   · obtain ⟨l,hwt,hlen,hw⟩ := hw₂
     apply cover_by_certificate hwt hlen _ hlow (by change 2*m≤_; omega)
@@ -3712,13 +3664,8 @@ theorem cancellation_orbit (k:ℕ) :
 
 private lemma odd_rank_exists (m:ℕ) :
     ∃ k≥m,O k=m ∧ (CL7^[k] 71)%2=1 := by
-  let n := 2*m+4
-  obtain ⟨i,hi,hj⟩ := locate_block (show 3≤n by dsimp [n]; omega)
-  have hb := (surplus_at_block i n hi hj).1
-  have hex : ∃ k, m<O (k+1) := ⟨n-1,by
-    have hn : 0<n := by dsimp only [n]; omega
-    rw [show n-1+1=n by omega]
-    have he : n=2*m+4 := rfl
+  have hex : ∃ k, m<O (k+1) := ⟨2*m+2,by
+    have := raw_half (show 3≤2*m+2+1 by omega)
     omega⟩
   let k := Nat.find hex
   have h₁ : m<O k+(CL7^[k] 71)%2 := Nat.find_spec hex
@@ -3727,11 +3674,7 @@ private lemma odd_rank_exists (m:ℕ) :
     · rw [hz]; exact Nat.zero_le _
     · have hh := Nat.find_min hex (show k-1<Nat.find hex by change k-1<k; omega)
       rwa [show k-1+1=k by omega,not_lt] at hh
-  have h₃ (j:ℕ) : O j≤j := by
-    induction j with
-    | zero => rfl
-    | succ j ih => rw [oddCount]; have := mod_lt (CL7^[j] 71) (by decide : 0<2); omega
-  have h₄ := h₃ k
+  have h₄ := odd_le k
   have := mod_two_eq_zero_or_one (CL7^[k] 71)
   exact ⟨k,by omega,by omega,by omega⟩
 
@@ -3756,8 +3699,7 @@ theorem density_iff_lowest_bit :
     simpa only [ho] using hK _ (hm.trans hk)
   · rintro ⟨M,hM⟩
     refine ⟨2*M+3,fun k hk => ?_⟩
-    obtain ⟨i,hi,hj⟩ := locate_block (show 3≤k by omega)
-    have h := (surplus_at_block i k hi hj).1
+    have := raw_half (show 3≤k by omega)
     have hclock := hM (O k) (by omega)
     rw [cancellation_orbit,lowIndex_shift k _ (nonzero_raw k)] at hclock
     omega
@@ -3793,17 +3735,6 @@ theorem density_of_sparse_low_bits
     simp only [seedTaps_xor,seedTaps_shift,show seedTaps 1=71 by decide] at hmask
     rwa [discard_high (by omega : l.length≤6*q)] at hmask
 
-private lemma raw_count_interval {a b:ℕ} (hab : a≤b) :
-    O a≤O b ∧
-    O b+a≤O a+b := by
-  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    rw [← add_assoc,oddCount]
-    have := mod_lt (CL7^[a+d] 71) (by decide : 0<2)
-    omega
-
 /-- One checkpoint per doubling controls drawdown. -/
 theorem density_of_dyadic_prefixes
     (h : ∃ E : ℕ, ∀ e≥E, ∃ j : ℕ, O j=2^e ∧
@@ -3811,17 +3742,12 @@ theorem density_of_dyadic_prefixes
   obtain ⟨E,hE⟩ := h
   refine ⟨2*2^E+3,fun k hk => ?_⟩
   let m := O k
-  obtain ⟨i,hi,hj⟩ := locate_block (show 3≤k by omega)
-  have hl := (surplus_at_block i k hi hj).1
-  change k+4*F i≤2*m at hl
+  have hl : k≤2*m := raw_half (by omega)
   have hm : 2^E≤m := by omega
-  have hm0 : m≠0 := Nat.ne_of_gt (lt_of_lt_of_le (by positivity : 0<(2:ℕ)^E) hm)
-  let e := log 2 m
+  obtain ⟨e,he,hlo,hhi⟩ := dyadic_range hm
   let q := (2:ℕ)^e
-  have he : E≤e := (le_log_iff_pow_le (by decide : 1<2) hm0).mpr hm
-  have hlo : q≤m := pow_log_le_self 2 hm0
   have hp : 2^(e+1)=2*q := pow_succ' 2 e
-  have hhi : m<2*q := hp ▸ lt_pow_log (by decide : 1<2) m
+  rw [hp] at hhi
   obtain ⟨a,ha,hfast⟩ := hE e he
   obtain ⟨b,hb,hnext⟩ := hE (e+1) (by omega)
   change O a=q at ha
@@ -3836,8 +3762,7 @@ theorem density_of_dyadic_prefixes
   change O b+k≤m+b at hr
   change 11*k≤20*m
   by_cases hak : a≤k
-  · have hh := (raw_count_interval (Nat.zero_le a)).2
-    change O a+0≤0+a at hh
+  · have hh := odd_le a
     have hd := raw_surplus_drawdown (by omega : 3≤a) hak
     change 2*O a+k≤2*m+a+5 at hd
     by_cases hcut : 13*m≤22*q <;> omega
@@ -4621,14 +4546,7 @@ theorem density_of_paired_monomials
     omega
   let M := max E 4
   refine density_of_eventual_fastCount ⟨19*2^M,fun i hi => ?_⟩
-  let e := log 2 (i/19)
-  have ha : 0<(2:ℕ)^M := by positivity
-  have lo : 2^e ≤ i/19 := pow_log_le_self _ (by omega)
-  have up : i/19<2^(e+1) := lt_pow_log (by decide) _
-  have hge : M≤e := by
-    by_contra! hh
-    have := pow2_mono (show e+1≤M by omega)
-    omega
+  obtain ⟨e,hge,lo,up⟩ := dyadic_range (show 2^M≤ i/19 by omega)
   have h₁ := checkpoint e ((le_max_left E 4).trans hge)
   have h₂ := checkpoint (e+1) (by have := le_max_left E 4; omega)
   have h₃ : 16≤(2:ℕ)^e := pow2_mono ((le_max_right E 4).trans hge)
@@ -5075,15 +4993,9 @@ theorem three_period_prefix_clock (i:ℕ) :
     interval_cases r
     · rw [show τ 0=0 by rfl] at hi; omega
     · omega
-  let e := log 2 (r+2)
+  obtain ⟨e,he,hlo,hhi⟩ := dyadic_range (show 2^2≤r+2 by omega)
   let q := (2:ℕ)^e
-  have hlo : q≤r+2 := pow_log_le_self 2 (by omega)
-  have hhi : r+2<2*q := by
-    simpa only [q,e,pow_succ' 2] using lt_pow_log (by decide : 1<2) (r+2)
-  have he : 2≤e := by
-    by_contra! hh
-    have h : q≤2^1 := pow2_mono (show e≤1 by omega)
-    omega
+  rw [pow_succ'] at hhi
   have hq : 4≤q := pow2_mono he
   let j := r+2-q
   have hj : r+2=q+j := by dsimp [j]; omega
@@ -5284,11 +5196,10 @@ private lemma latest_short_budget {k:ℕ} (hk : 3≤k) :
   obtain ⟨i,hi,hj⟩ := locate_block hk
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
-  have hlen := step_length (B₇ i)
+  refine ⟨i,?_,(surplus_at_block i k hi hj).1⟩
+  have := step_length (B₇ i)
   rw [blockTime] at hj
-  have hc := prefix_surplus_ge_four_shorts i (k-T₇ i) (by omega)
-  rw [show T₇ i+(k-T₇ i)=k by omega] at hc
-  exact ⟨i,by omega,hc⟩
+  omega
 
 /-- Minimum 17/30 at length 30. -/
 theorem sharp_finite_density :
@@ -5517,14 +5428,9 @@ theorem density_of_fixed_collisions
   obtain ⟨t,E,ht,hE⟩ := h
   apply density_of_fastCount_margin_three
   refine ⟨2^E+4*((22*t)^2+6*t),fun i hi => ?_⟩
-  have hp : 0<(2:ℕ)^E := by positivity
-  let e := log 2 i
-  have hlo : 2^e ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i<2^(e+1) := lt_pow_log (by decide) i
-  have he : E≤e+1 := by
-    by_contra! hh
-    have := pow2_mono hh.le
-    omega
+  obtain ⟨e,hge,hlo,hhi⟩ := dyadic_range (show 2^E≤ i by omega)
+  have := Nat.two_pow_pos E
+  have he := hge.trans (Nat.le_succ e)
   exact fastCount_of_few_collisions t (2^(e+1)) i ht (by rw [pow_succ']; omega)
     hhi.le (by omega) (hE _ he)
 
@@ -5543,15 +5449,9 @@ theorem density_of_low_collisions
   let M := max E (2000*(B+51))
   apply density_of_fastCount_margin_three
   refine ⟨2^M,fun i hi => ?_⟩
-  have hp : 0<(2:ℕ)^M := by positivity
-  let d := log 2 i
+  obtain ⟨d,hd,hlo,hhi⟩ := dyadic_range hi
   let e := d+1
-  have hlo : 2^d ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i<2^e := lt_pow_log (by decide) i
-  have he : M≤e := by
-    by_contra! hh
-    have := pow2_mono hh.le
-    omega
+  have he : M≤e := hd.trans (Nat.le_succ d)
   have hlarge := (le_max_right E (2000*(B+51))).trans he
   have hhalf : 2^e≤2*i := by dsimp only [e]; rw [pow_succ']; omega
   let t := (e+43)/44
@@ -5806,14 +5706,7 @@ theorem density_of_distinct_words
   let M := max E (2^22)
   apply density_of_fastCount_margin_three
   refine ⟨2^M,fun i hi => ?_⟩
-  let e := log 2 i
-  have hp : 0<(2:ℕ)^M := by positivity
-  have hlo : 2^e ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i<2^(e+1) := lt_pow_log (by decide) i
-  have he : M≤e := by
-    by_contra! hh
-    have := pow2_mono (show e+1≤M by omega)
-    omega
+  obtain ⟨e,he,hlo,hhi⟩ := dyadic_range hi
   have hlarge : 2^22≤e := (le_max_right ..).trans he
   let w := sampleWidth (e+1)
   have hg : sampleWidth e≤w := by
@@ -5977,14 +5870,8 @@ theorem crowded_mass_of_failure (h : ¬ S0102) (E:ℕ) :
   let M := max E 100000
   apply density_of_fastCount_margin_three
   refine ⟨2^M,fun i hi => ?_⟩
-  have hp : 0<(2:ℕ)^M := by positivity
-  let d := log 2 i
-  have hl : 2^d ≤ i := pow_log_le_self 2 (by omega)
-  have hu : i<2^(d+1) := lt_pow_log (by decide) i
-  have he : M≤d+1 := by
-    by_contra! hh
-    have := pow2_mono hh.le
-    omega
+  obtain ⟨d,hd,hl,hu⟩ := dyadic_range hi
+  have he := hd.trans (Nat.le_succ d)
   exact fastCount_of_few_crowded (d+1) i ((le_max_right ..).trans he)
     (by rw [pow_succ']; omega) hu.le (hs _ ((le_max_left ..).trans he))
 
@@ -6961,9 +6848,8 @@ theorem surplus_from_110 {k:ℕ} (hk : 110≤k) :
     have hh := three_period_prefix_clock (τ 14)
     rw [(hit_exact 14).2] at hh
     omega
-  have he : 4≤log 2 (r+2) := (le_log_iff_pow_le (by decide) (by omega)).mpr hm
-  have hw := strip_window i r _ hr he (pow_log_le_self _ (by omega)) (by
-    rw [← pow_succ']; exact lt_pow_log (by decide) _)
+  obtain ⟨e,he,hw₁,hu⟩ := dyadic_range (E:=4) hm
+  have hw := strip_window i r e hr he hw₁ (by rwa [pow_succ'] at hu)
   have hs : 173667≤2*O k-k := by
     have := raw_surplus_drawdown (by decide : 3≤1302540) (not_le.mp hl).le
     have := sharp_finite_density.2 1302540 (by decide) le_rfl
@@ -7249,14 +7135,10 @@ theorem density_of_probes (h : ∃ E, ∀ e≥E, ∀ a : ℕ, 2≤a → a≤3 �
   obtain ⟨E,hE⟩ := h
   apply density_iff_hit_deadlines.mpr
   refine ⟨2^(E+1),fun r hr => ?_⟩
-  let e := log 2 r-1
-  have hp : 0<r := (Nat.two_pow_pos _).trans_le hr
-  have he := (le_log_iff_pow_le (by decide : 1<2) hp.ne').mpr hr
-  have hx : log 2 r=e+1 := by unfold e; omega
-  have hlo := pow_log_le_self 2 hp.ne'
-  have hhi := lt_pow_log (by decide : 1<2) r
-  rw [hx,pow_succ'] at hlo
-  rw [hx,pow_succ',pow_succ'] at hhi
+  obtain ⟨_|e,he,hlo,hhi⟩ := dyadic_range hr
+  · omega
+  rw [pow_succ'] at hlo
+  rw [pow_succ',pow_succ'] at hhi
   obtain ⟨n,hs,hu,hh⟩ : ∃ n, r≤n ∧ 2*n≤3*r ∧ τ n<4*n := by
     by_cases hl : r≤3*2^e
     · obtain ⟨hc,hm⟩ := hE e (by omega) 3 (by decide) le_rfl
@@ -7289,12 +7171,11 @@ theorem density_of_tail_cost (h : ∃ E, ∀ e≥E, let n := (2:ℕ)^e
   obtain ⟨E,hE⟩ := h
   apply density_iff_hit_deadlines.mpr
   refine ⟨2^(E+3)+1,fun r hr => ?_⟩
-  have hp := Nat.two_pow_pos (E+3)
-  let e := log 2 (r-1)+1
-  have he : E+3≤log 2 (r-1) := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
-  have hs : r-1<2^e := lt_pow_log (by decide) (r-1)
-  have hu : 2^e≤2*(r-1) := by
-    unfold e; rw [pow_succ']; exact mul_le_left _ (pow_log_le_self _ (by omega))
+  obtain ⟨d,he,hl,hs⟩ := dyadic_range (show 2^(E+3)≤r-1 by omega)
+  let e := d+1
+  change r-1<2^e at hs
+  have := Nat.two_pow_pos (E+3)
+  have hu : 2^e≤2*(r-1) := by rw [pow_succ']; omega
   have hx : 2^(e-3)*8=2^e := by
     rw [show 8=2^3 by rfl,← pow_add,Nat.sub_add_cancel (by unfold e; omega)]
   have hh := tail_clock (2^e) (e-3) (by omega)
@@ -7527,12 +7408,11 @@ theorem density_of_one_phase
   obtain ⟨E,hE⟩ := h
   apply density_of_fastCount_margin_three
   refine ⟨2^E+200000,fun i hi => ?_⟩
+  obtain ⟨d,he,hl,hs⟩ := dyadic_range (show 2^E≤ i by omega)
+  let e := d+1
+  change i<2^e at hs
   have := Nat.two_pow_pos E
-  let e := log 2 i+1
-  have he : E≤log 2 i := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
-  have hs : i<2^e := lt_pow_log (by decide) i
-  have hu : 2^e≤2*i := by
-    unfold e; rw [pow_succ']; exact mul_le_left _ (pow_log_le_self _ (by omega))
+  have hu : 2^e≤2*i := by rw [pow_succ']; omega
   obtain ⟨z,hz⟩ := hE e (by unfold e; omega)
   have ht : 31≤F 89 := by decide +kernel
   obtain ⟨a,ha⟩ := (phaseBits_bijective 6 89 (by omega)).2 z
@@ -7593,6 +7473,134 @@ theorem weak_window_mass :
   change cubeSum (2*64) (few 64 14)=_ at hs
   rw [hs] at hm
   dsimp only at hm
+  omega
+
+/-- A start fails if no nonempty prefix through m reaches one third. -/
+def stalled (m v:ℕ) : Prop := ∀ j ∈ Icc 1 m, 3*σ j v<j
+
+instance (m v:ℕ) : Decidable (stalled m v) := by unfold stalled; infer_instance
+
+theorem stalled_orbit (m i:ℕ) :
+    stalled m (β i) ↔ ∀ j ∈ Icc 1 m, 3*F (i+j)<3*F i+j := by
+  unfold stalled
+  exact forall_congr' fun j => forall_congr' fun _ => by
+    have := shorts_from_71 j i
+    omega
+
+def stalls (g : ℕ → ℕ) (n:ℕ) := ((range n).filter fun i => stalled (g i) (β i)).card
+
+private lemma stalls_mono (g : ℕ → ℕ) {a b:ℕ} (h : a≤b) : stalls g a≤stalls g b :=
+  card_le_card (filter_subset_filter _ (range_mono h))
+
+/-- A successful jump may overshoot the endpoint. Charge only the uncovered part. -/
+theorem recovery_cut (g : ℕ → ℕ) {s n:ℕ} (hs : s≤n) :
+    let a := 3*F s+stalls g s
+    ∃ i≤n, i+a≤s+3*F n+stalls g i ∧ 3*n+a≤s+3*F n+stalls g i+2*(i+g i) := by
+  dsimp only
+  let P := fun i => i+3*F s+stalls g s≤s+3*F i+stalls g i
+  let i := Nat.findGreatest P n
+  have hi : i≤n := Nat.findGreatest_le n
+  have hp : P i := Nat.findGreatest_spec hs le_rfl
+  unfold P at hp
+  have := fastCount_mono hi
+  refine ⟨i,hi,by omega,?_⟩
+  by_cases he : i=n
+  · omega
+  have hn : ¬stalled (g i) (β i) := by
+    intro hfail
+    have hc : stalls g (i+1)=stalls g i+1 := by
+      unfold stalls
+      rw [range_add_one,filter_insert,ite_eq_left hfail,card_insert_of_notMem (by simp)]
+    have := fastCount_mono (Nat.le_add_right i 1)
+    have hu : i+1≤n := by omega
+    exact Nat.findGreatest_is_greatest (show i < i+1 by omega) hu (by unfold P; omega)
+  rw [stalled_orbit] at hn
+  push Not at hn
+  obtain ⟨j,hj,h⟩ := hn
+  rw [mem_Icc] at hj
+  have hh : n < i+j := by
+    by_contra! hle
+    have := stalls_mono g (Nat.le_add_right i j)
+    exact Nat.findGreatest_is_greatest (show i < i+j by omega) hle (by unfold P; omega)
+  have hl := fastCount_lipschitz n (i+j-n)
+  rw [Nat.add_sub_of_le hh.le] at hl
+  omega
+
+/-- At each start i, allow a recovery anywhere up to 2i. -/
+theorem density_of_doubling_recovery
+    (h : ∃ E, ∀ e≥E, 22*stalls id (2^e)+14≤2^e) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_fastCount_margin_three
+  refine ⟨3*2^E+10,fun n hn => ?_⟩
+  obtain ⟨i,_,ha,hb⟩ := recovery_cut id (Nat.zero_le n)
+  rw [id] at hb
+  obtain ⟨e,he,hl,hu⟩ := dyadic_range (le_max_left (2^E) i)
+  have hs := hE (e+1) (by omega)
+  have hm := stalls_mono id ((le_max_right ..).trans hu.le)
+  rw [pow_succ'] at hs hm
+  omega
+
+theorem stalled_six (v:ℕ) : stalled 6 v ↔ σ 3 v=0 ∧ σ 6 v<2 := by
+  constructor
+  · intro h
+    have := h 3 (by decide)
+    have := h 6 (by decide)
+    omega
+  rintro ⟨ha,hb⟩ j hj
+  rw [mem_Icc] at hj
+  have le (k) (hk : j≤k) : σ j v≤σ k v := by
+    simpa only [Nat.add_sub_of_le hk] using digitShorts_mono j (k-j) v
+  by_cases h : j≤3
+  · have := le 3 h; omega
+  have := le 6 hj.2
+  omega
+
+theorem stalled_bits {v w:ℕ} (h : v%2048=w%2048) : stalled 6 v ↔ stalled 6 w := by
+  change v%2^11=w%2^11 at h
+  rw [stalled_six,stalled_six,shorts_mod (n:=3) (by decide) h]
+  apply and_congr_right
+  intro _
+  constructor <;> intro hv <;> by_contra! hw
+  · have := shorts_stable (n:=6) (.inr (by omega)) h.symm; omega
+  · have := shorts_stable (n:=6) (.inr (by omega)) h; omega
+
+theorem stalled_sharp : stalled 6 9 ∧ ¬stalled 6 (9+2^10) := by
+  rw [stalled_six,stalled_six]; decide +kernel
+
+/-- Test just the last eleven bits at each start. -/
+theorem density_of_six
+    (h : ∃ E, ∀ e≥E, let B := stalls (fun _ => 6)
+      5*B (2^e)+6*B (2^(e+1))+53≤5*2^e) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_fastCount_margin_three
+  refine ⟨2^E,fun n hn => ?_⟩
+  obtain ⟨e,he,hl,hu⟩ := dyadic_range hn
+  have ha := hE e he
+  dsimp only at ha
+  have := fastCount_mono hl
+  have := stalls_mono (fun _ => 6) hu.le
+  have hc (i:ℕ) : i≤3*F i+stalls (fun _ => 6) i+4 := by
+    obtain ⟨j,hj,ha,hb⟩ := recovery_cut (fun _ => 6) (Nat.zero_le i)
+    have := stalls_mono (fun _ => 6) hj
+    omega
+  have := hc (2^e)
+  have := hc n
+  omega
+
+/-- For N = 2^e, choose a horizon m for [N,2N). Each failure costs six.
+The term 4m pays for the last jump crossing the target prefix. -/
+theorem density_of_band_recovery
+    (h : ∃ E, ∀ e≥E, ∃ m, let B := stalls (fun _ => m)
+      6*2^e+6*B (2^(e+1))+4*m+9≤33*F (2^e)+6*B (2^e)) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_fastCount_margin_three
+  refine ⟨2^E,fun n hn => ?_⟩
+  obtain ⟨e,he,hl,hu⟩ := dyadic_range hn
+  obtain ⟨m,hm⟩ := hE e he
+  dsimp only at hm
+  obtain ⟨j,hj,ha,hb⟩ := recovery_cut (fun _ => m) hl
+  have := stalls_mono (fun _ => m) (hj.trans hu.le)
+  have := fastCount_mono hl
   omega
 
 end Collatz.P.S0102Aux
