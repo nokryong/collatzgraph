@@ -67,15 +67,16 @@ private lemma linear_eq_divs (u:ℕ) :
     Λ u=u ^^^ (u/2) ^^^ (u/4) := by
   simp [linear,jump,shr_div]
 
+private lemma xor_shift_right (a b s:ℕ) :
+    (a ^^^ b) >>> s=(a >>> s) ^^^ (b >>> s) := by
+  apply Nat.eq_of_testBit_eq
+  intro j
+  simp only [Nat.testBit_xor, Nat.testBit_shiftRight]
+
 private lemma linear_xor (a b:ℕ) :
     Λ (a ^^^ b)=Λ a ^^^ Λ b := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  simp only [linear, jump, Nat.testBit_xor, Nat.testBit_shiftRight]
-  have shuffle (a b c d e f : Bool) :
-      ((a ^^ d) ^^ (b ^^ e) ^^ (c ^^ f))=((a ^^ b ^^ c) ^^ (d ^^ e ^^ f)) := by
-    cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
-  exact shuffle _ _ _ _ _ _
+  simp only [linear,jump,xor_shift_right]
+  ac_rfl
 
 private lemma linear_eight (a:ℕ) :
     Λ (8*a)=2*P₇ a := by
@@ -393,12 +394,6 @@ theorem fastCount_mono : Monotone fastCount := by
   rw [fastCount]
   exact Nat.le_add_right _ _
 
-private lemma xor_shift_right (a b s:ℕ) :
-    (a ^^^ b) >>> s=(a >>> s) ^^^ (b >>> s) := by
-  apply Nat.eq_of_testBit_eq
-  intro j
-  simp only [Nat.testBit_xor, Nat.testBit_shiftRight]
-
 private lemma linear_shift (u s:ℕ) :
     Λ u >>> s=Λ (u >>> s) := by
   apply Nat.eq_of_testBit_eq
@@ -662,6 +657,9 @@ theorem fastCount_eq_shortCount (i:ℕ) : F i=shortCount i := by
   | zero => rfl
   | succ i ih => simp only [fastCount, shortCount, ih, fast_test]
 
+private lemma fast_time (i:ℕ) : T₇ i+4*F i=3+8*i := by
+  rw [fastCount_eq_shortCount,time_identity]
+
 private lemma time_ge (i:ℕ) : i≤T₇ i := by
   induction i with
   | zero => simp [blockTime]
@@ -711,20 +709,38 @@ def prefixWord (i:ℕ) : ℕ := W i ^^^ 1
 
 open Collatz.P.S0102Aux renaming prefixWord → U₇
 
-private lemma prefixWord_step (i:ℕ) :
-    U₇ (i+1) >>> (F (i+1)-F i)=Λ (U₇ i) := by
+private lemma prefix_fast_test (i:ℕ) : W i%4=2 ↔ U₇ i%4=3 := by
   unfold U₇
-  rw [wordAt_succ, fastCount]
+  rw [show 4=2^2 by decide,xor_mod]
+  generalize hr : W i%2^2=r
+  have hlt : r<4 := hr ▸ mod_lt _ (by decide)
+  interval_cases r <;> decide
+
+private lemma prefix_transition (i:ℕ) :
+    U₇ (i+1)=if U₇ i%4=3 then
+      Λ (2*U₇ i+1) else Λ (U₇ i) := by
   by_cases h : W i%4=2
-  · rw [ite_eq_left h, fast_as_linear h]
-    have hxor : W i ^^^ 1=W i+1 := by
-      have he : W i=2*(W i/2) := by omega
+  · rw [ite_eq_left ((prefix_fast_test i).mp h)]
+    have he : W i=2*(W i/2) := by omega
+    have hx : U₇ i=W i+1 := by
+      unfold U₇
       conv_lhs => rw [he,xor_comm₇,one_xor_two_mul]
       omega
-    rw [hxor, xor_shift_right, linear_shift]
-    simp [shr_div]
-  · rw [wordStep, ite_eq_right h, ite_eq_right h, linear_xor]
-    simp [show Λ 1=1 by decide]
+    rw [hx,U₇,wordAt_succ,fast_as_linear h,
+      show 2*(W i+1)+1=1 ^^^ (2*(W i+1)) by rw [one_xor_two_mul]; omega,
+      linear_xor,xor_comm₇ (Λ 1)]
+    rfl
+  · rw [ite_eq_right (fun hp => h ((prefix_fast_test i).mpr hp)),U₇,
+      wordAt_succ,wordStep,ite_eq_right h,U₇,linear_xor]
+    rfl
+
+private lemma prefixWord_step (i:ℕ) :
+    U₇ (i+1) >>> (F (i+1)-F i)=Λ (U₇ i) := by
+  rw [prefix_transition,fastCount]
+  simp only [prefix_fast_test]
+  split
+  · rw [linear_shift]; simp [shr_div]; congr 1; omega
+  · simp
 
 /-- Old bits evolve linearly. -/
 theorem prefix_transport (i j:ℕ) :
@@ -772,13 +788,6 @@ theorem read_dyadic_word {e i:ℕ} (he : 2≤e) (hi : i≤2^e) :
   rw [hn] at ht
   rw [iter_shift,ht,← iter_add,hn]
   exact linear_period (dyadic_width e he i hi)
-
-private lemma prefix_fast_test (i:ℕ) : W i%4=2 ↔ U₇ i%4=3 := by
-  unfold U₇
-  rw [show 4=2^2 by decide,xor_mod]
-  generalize hr : W i%2^2=r
-  have hlt : r<4 := hr ▸ mod_lt _ (by decide)
-  interval_cases r <;> decide
 
 /-- A short block corresponds to a shifted binary 11. -/
 theorem fast_test_dyadic_word {i e:ℕ} (he : 2≤e) (hi : i≤2^e) :
@@ -1153,20 +1162,23 @@ private lemma bitsUsed_orbit (n i:ℕ) :
     rw [μ,hs]
     by_cases hf : W i%4=2 <;> simp [hfast,hf] at h ⊢ <;> omega
 
+private lemma bit_budget_iff (n v p:ℕ) :
+    (∀ j≤n,(δ^[j] v)%4=(δ^[j] (v ^^^ 2^p))%4) ↔ μ n v+2≤p := by
+  rw [digit_prefix_iff,← low_bits_eq,← xor_assoc,xor_self₇,zero_xor]
+  exact ⟨fun h => (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp
+    (Nat.le_of_dvd (by positivity) h), pow_dvd 2⟩
+
+private lemma bits4 (n:ℕ) : μ n 4+F n=2*n := by
+  have h := bitsUsed_orbit n 0
+  simpa only [show β 0=4 by decide,show F 0=0 by rfl,zero_add,add_zero] using h
+
 /-- Exact time at which a flipped input bit becomes visible. -/
 theorem bit_visibility (n p:ℕ) :
     (∀ j≤n,(δ^[j] 4)%4=(δ^[j] (4 ^^^ 2^p))%4) ↔
       2*n+2≤p+F n := by
-  rw [digit_prefix_iff,← low_bits_eq,← xor_assoc,xor_self₇,zero_xor]
-  have hc := bitsUsed_orbit n 0
-  change μ n 4+F (0+n)=2*n+0 at hc
-  rw [zero_add,add_zero] at hc
-  constructor
-  · intro h
-    have hle := Nat.le_of_dvd (by positivity) h
-    have := (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp hle
-    omega
-  · exact fun h => pow_dvd 2 (by omega)
+  rw [bit_budget_iff]
+  have := bits4 n
+  omega
 
 private lemma one_tail (v s a:ℕ) (hs : 1≤s) :
     δ (v ^^^ (2^((if v%4=0 then 1 else 2)+s)*a)) =
@@ -1298,9 +1310,7 @@ theorem quarter_iff_endpoint (n:ℕ) :
       δ^[n] 4 ^^^ δ^[n] (4 ^^^ 2^(7*n/4))=2^s*(P₇)^[n] 1 := by
   let p := 7*n/4
   let b := 4 ^^^ 2^p
-  have hc := bitsUsed_orbit n 0
-  change μ n 4+F (0+n)=2*n+0 at hc
-  rw [zero_add,add_zero] at hc
+  have hc := bits4 n
   constructor
   · intro h
     let s := p-μ n 4
@@ -1379,12 +1389,6 @@ private lemma height_and_cost (n v:ℕ) (hv : 0<v) :
     rw [iter_succ,μ]
     refine ⟨ht,?_⟩
     by_cases hz : v%4=0 <;> simp [hz] at hh ⊢ <;> omega
-
-private lemma bit_budget_iff (n v p:ℕ) :
-    (∀ j≤n,(δ^[j] v)%4=(δ^[j] (v ^^^ 2^p))%4) ↔ μ n v+2≤p := by
-  rw [digit_prefix_iff,← low_bits_eq,← xor_assoc,xor_self₇,zero_xor]
-  exact ⟨fun h => (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp
-    (Nat.le_of_dvd (by positivity) h), pow_dvd 2⟩
 
 theorem budget_iff_sparse_degree (n p:ℕ) (hp : 3≤p) :
     2*n+2≤p+F n ↔ 2^(2*n+2)≤δ^[n] (4 ^^^ 2^p) := by
@@ -1736,8 +1740,7 @@ private lemma entire_block_iff (i:ℕ) :
     rw [hs]; dsimp only [d]; cases s <;> simp [step3Steps, Nat.mod_mod_of_dvd]
   have hlen := step_length (B₇ i)
   obtain ⟨hc,⟨r,hr,hw⟩⟩ := phase_certificate s d
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
+  have ht := fast_time i
   have hp (j:ℕ) (hj : j≤8) : O (T₇ i+j) =
       2+4*i+stateOffset s+oddCount CL7 (lift (s,d.val)) j := by
     rw [count_add, odd_identity, reaches_block, hs, lift_local_count s a j hj]
@@ -1871,6 +1874,23 @@ theorem density_of_sparse_pairs
   · rw [quarter_iff_endpoint, P_iter_three_pow_two]
     exact (hE e he).2
 
+private lemma tail_reaches (b:ℕ) :
+    CL7^[3] (71 ^^^ clMul 18200 (expand4 b))=lift (.s0,1 ^^^ P₇ b) := by
+  have h := CL7_iter_affine 3 (71,18200) (expand4 b) (by decide +kernel)
+  rw [h]
+  change (symStep^[3] (71,18200)).1 ^^^ clMul (symStep^[3] (71,18200)).2 (expand4 b) =
+    10 ^^^ clMul 175 (expand4 (1 ^^^ P₇ b))
+  rw [expand4_xor,clMul_xor_right,clMul_expand4_1,clMul_expand4_clMul7,← xor_assoc,
+    show (symStep^[3] (71,18200))=(165,42335) by decide +kernel]
+  rfl
+
+private lemma seed_inj : Injective (fun b => 71 ^^^ clMul 18200 (expand4 b)) := by
+  intro a b he
+  have hh := xor_cancel_left he
+  rw [show 18200=2*(2*(2*2275)) by decide] at hh
+  simp only [clMul_two_mul_left,Nat.mul_right_inj (by decide : (2:ℕ)≠0)] at hh
+  exact expand4_injective (clMul_injective_of_odd (by decide : 2275%2=1) hh)
+
 theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
     seed≠71 ∧ seed%2^N=71%2^N ∧
     (∀ j<N,(CL7^[j] seed)%2=(CL7^[j] 71)%2) ∧
@@ -1887,15 +1907,7 @@ theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
     rw [clMul_pow_two (a:=P₇ a), two_mul_xor]
     simp only [Bool.false_eq_true,↓reduceIte,zero_xor,mul_one]
   let seed := 71 ^^^ clMul 18200 (expand4 b)
-  have hstart : CL7^[3] seed=lift x := by
-    have h := CL7_iter_affine 3 (71,18200) (expand4 b) (by decide +kernel)
-    change CL7^[3] seed=_ at h
-    rw [h]
-    change (symStep^[3] (71,18200)).1 ^^^ clMul (symStep^[3] (71,18200)).2 (expand4 b) =
-      10 ^^^ clMul 175 (expand4 (1 ^^^ P₇ b))
-    rw [expand4_xor, clMul_xor_right, clMul_expand4_1, clMul_expand4_clMul7,
-      ← xor_assoc,show (symStep^[3] (71,18200))=(165,42335) by decide +kernel]
-    rfl
+  have hstart : CL7^[3] seed=lift x := tail_reaches b
   have ht : ∀ j<l,step3Steps (step3^[N+1+j] x)=8 := by
     intro j hj
     rcases step_length (step3^[N+1+j] x) with hh | hh
@@ -1912,14 +1924,8 @@ theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
     rw [Nat.mod_eq_zero_of_dvd hd, xor_zero]
   refine ⟨seed,?_,hseed,raw_parity_prefix N seed 71 hseed,?_,?_⟩
   · intro he
-    rw [he,show CL7^[3] 71=lift (.s0,1) by decide +kernel] at hstart
-    have hval := congrArg Prod.snd (lift_injective hstart)
-    change 1=1 ^^^ P₇ b at hval
-    have hzero : P₇ b=0 := xor_cancel_left
-      (hval.symm.trans (xor_zero₇ 1).symm)
-    have hb := clMul_injective_of_odd (by decide : 7%2=1)
-      (hzero.trans (clMul_zero_right 7).symm)
-    have hprod : 2^s*P₇ a=0 := hb
+    have hprod : 2^s*P₇ a=0 := seed_inj (show 71 ^^^ clMul 18200 (expand4 b)=
+      71 ^^^ clMul 18200 (expand4 0) by simpa [expand4_zero,clMul_zero_right] using he)
     have hpa : P₇ a=0 := (Nat.mul_eq_zero.mp hprod).resolve_left (by positivity)
     have := clMul_injective_of_odd (by decide : 7%2=1) (hpa.trans (clMul_zero_right 7).symm)
     omega
@@ -1960,24 +1966,6 @@ theorem unbounded_low_density_neighbors (N H:ℕ) : ∃ seed k : ℕ,
   exact ⟨seed,k,hne,hm,by dsimp [k]; omega,hp,hu,by dsimp [k] at *; omega⟩
 
 /-! Short-block clock from successive linear returns. -/
-
-private lemma prefix_transition (i:ℕ) :
-    U₇ (i+1)=if U₇ i%4=3 then
-      Λ (2*U₇ i+1) else Λ (U₇ i) := by
-  by_cases h : W i%4=2
-  · rw [ite_eq_left ((prefix_fast_test i).mp h)]
-    have he : W i=2*(W i/2) := by omega
-    have hx : U₇ i=W i+1 := by
-      unfold U₇
-      conv_lhs => rw [he,xor_comm₇,one_xor_two_mul]
-      omega
-    rw [hx,U₇,wordAt_succ,fast_as_linear h,
-      show 2*(W i+1)+1=1 ^^^ (2*(W i+1)) by rw [one_xor_two_mul]; omega,
-      linear_xor,xor_comm₇ (Λ 1)]
-    rfl
-  · rw [ite_eq_right (fun hp => h ((prefix_fast_test i).mpr hp)),U₇,
-      wordAt_succ,wordStep,ite_eq_right h,U₇,linear_xor]
-    rfl
 
 abbrev MarkedWord := {u : ℕ // u%4=3}
 
@@ -2187,21 +2175,6 @@ theorem adjacent_wait_bound (u : MarkedWord) (e:ℕ) (he : 2≤e)
   · have := near_full_wait_forces_one u e hw h; omega
   · omega
 
-private lemma linear_inj : Injective Λ := by
-  intro a b hab
-  let e := max a b
-  have ha : a<2^(2^e) := (le_max_left a b).trans_lt
-    ((lt_two_pow_self (n:=e)).trans lt_two_pow_self)
-  have hb : b<2^(2^e) := (le_max_right a b).trans_lt
-    ((lt_two_pow_self (n:=e)).trans lt_two_pow_self)
-  have hp : 0<(2:ℕ)^e := by positivity
-  calc
-    a=Λ^[2^e] a := (linear_period ha).symm
-    _=Λ^[2^e] b := by
-      rw [show (2:ℕ)^e=(2^e-1)+1 by omega,iter_succ,
-        iter_succ,hab]
-    _=b := linear_period hb
-
 private lemma iterate_width (n k v:ℕ) :
     Λ^[n] v<2^k ↔ v<2^k := by
   have hf (j a:ℕ) (h : a<2^k) : Λ^[j] a<2^k := by
@@ -2215,6 +2188,12 @@ private lemma iterate_width (n k v:ℕ) :
     (le_max_right n v).trans_lt (lt_two_pow_self.trans lt_two_pow_self)
   have hh := hf (q-n) (Λ^[n] v) h
   rwa [← iter_add,show q-n+n=q by omega,hp] at hh
+
+private lemma linear_inj : Injective Λ := by
+  intro a b h
+  have hh : Λ^[1] (a ^^^ b)<2^0 := by
+    rw [iterate_one,linear_xor,h,xor_self₇]; decide
+  exact xor_eq_zero_iff.mp (by have := (iterate_width ..).mp hh; omega)
 
 private def linearPeriodSize (w : MarkedWord) := 2^(log 2 (log 2 w.val)+1)
 
@@ -2468,13 +2447,30 @@ theorem shorts_from_71 (n i:ℕ) :
   have := bitsUsed_orbit n i
   omega
 
+private lemma bitsUsed_add (m n v:ℕ) :
+    μ (m+n) v=μ m v+μ n (δ^[m] v) := by
+  induction m generalizing v with
+  | zero => simp [μ]
+  | succ m ih =>
+    rw [Nat.succ_add,μ,μ,ih,iter_succ,add_assoc]
+
+private lemma digitShorts_add (m n v:ℕ) :
+    σ (m+n) v=σ m v+σ n (δ^[m] v) := by
+  have h₁ := shorts_cost m v
+  have h₂ := shorts_cost n (δ^[m] v)
+  have h₃ := shorts_cost (m+n) v
+  rw [bitsUsed_add] at h₃
+  omega
+
+private lemma shorts4 (n:ℕ) : σ n 4=F n := by
+  have := bits4 n
+  have := shorts_cost n 4
+  omega
+
 private lemma shorts_le (n v:ℕ) : σ n v≤n := by
-  induction n generalizing v with
-  | zero => rfl
-  | succ n ih =>
-    rw [digitShorts]
-    have := ih (δ v)
-    split <;> omega
+  have := shorts_cost n v
+  have h : n≤μ n v := (bitsUsed_strict v).id_le n
+  omega
 
 private lemma shorts_of_history (n a b:ℕ)
     (h : ∀ j<n,(δ^[j] a)%4=(δ^[j] b)%4) :
@@ -2793,25 +2789,13 @@ private def mixTail (a:ℕ) := (P₇)^[2] (adjacent a)
 
 theorem familySeed_injective (m:ℕ) : Injective (familySeed m) := by
   intro a b he
-  unfold familySeed at he
-  have hh := xor_cancel_left he
-  rw [show 18200=2*(2*(2*2275)) by decide] at hh
-  simp only [clMul_two_mul_left,Nat.mul_right_inj (by decide : (2:ℕ)≠0)] at hh
-  have htail := expand4_injective (clMul_injective_of_odd (by decide : 2275%2=1) hh)
+  have htail : seedTail m a=seedTail m b := seed_inj he
   unfold seedTail at htail
   exact clMul_injective_of_odd (by decide : 7%2=1)
     (Nat.eq_of_mul_eq_mul_left (by positivity) htail)
 
-private lemma family_reaches (m a:ℕ) : CL7^[3] (familySeed m a)=lift (familyState m a) := by
-  let b := seedTail m a
-  have h := CL7_iter_affine 3 (71,18200) (expand4 b) (by decide +kernel)
-  change CL7^[3] (familySeed m a)=_ at h
-  rw [h]
-  change (symStep^[3] (71,18200)).1 ^^^ clMul (symStep^[3] (71,18200)).2 (expand4 b) =
-    10 ^^^ clMul 175 (expand4 (1 ^^^ P₇ b))
-  rw [expand4_xor,clMul_xor_right,clMul_expand4_1,clMul_expand4_clMul7,← xor_assoc,
-    show (symStep^[3] (71,18200))=(165,42335) by decide +kernel]
-  rfl
+private lemma family_reaches (m a:ℕ) : CL7^[3] (familySeed m a)=lift (familyState m a) :=
+  tail_reaches _
 
 private lemma family_word (m a:ℕ) :
     boundaryWord (pack (proj (familyState m a)))=continuation m 4 (mixTail a) := by
@@ -2828,11 +2812,8 @@ private lemma family_word (m a:ℕ) :
 theorem familySeed_prefix (m a:ℕ) :
     ∀ j<T₇ m,(CL7^[j] (familySeed m a))%2=(CL7^[j] 71)%2 := by
   apply raw_parity_prefix
-  have hc := bitsUsed_orbit m 0
-  change μ m 4+F (0+m)=2*m+F 0 at hc
-  simp only [zero_add,fastCount,add_zero] at hc
-  have ht := time_identity m
-  rw [← fastCount_eq_shortCount] at ht
+  have hc := bits4 m
+  have ht := fast_time m
   unfold familySeed seedTail
   rw [expand4_shift,clMul_shift,xor_mod]
   have hd : 2^(T₇ m) ∣ 2^(4*(μ m 4+1))*clMul 18200 (expand4 (P₇ a)) :=
@@ -2868,17 +2849,10 @@ theorem familySeed_unbounded (m a B:ℕ) : ∃ t, B<CL7^[t] (familySeed m a) := 
 
 private lemma elapsed_shorts (x : State × ℕ) (i:ℕ) :
     elapsed x i+4*σ i (boundaryWord (pack (proj x)))=8*i := by
-  have hsplit (n v:ℕ) : σ (n+1) v =
-      σ n v+if (δ^[n] v)%4=0 then 1 else 0 := by
-    induction n generalizing v with
-    | zero => simp [digitShorts]; rfl
-    | succ n ih =>
-      rw [digitShorts,ih,digitShorts,iter_succ]
-      omega
   induction i with
   | zero => rfl
   | succ i ih =>
-    rw [elapsed,hsplit,← lift_boundary]
+    rw [elapsed,digitShorts_add,digitShorts,digitShorts,add_zero,← lift_boundary]
     have he := (boundary_fast_iff (pack (proj (step3^[i] x)))).trans (fast_test_proj _)
     rw [dvd_mod] at he
     rcases step_length (step3^[i] x) with hh | hh
@@ -2891,11 +2865,8 @@ private lemma family_at_prefix (m a:ℕ) :
   rw [family_word] at he
   have hhist := continuation_history m 4 (mixTail a)
   have hs := shorts_of_history m _ _ (fun j hj => hhist j hj.le)
-  have hcount := shorts_from_71 m 0
-  change σ m 4+0=_ at hcount
-  simp only [add_zero,zero_add] at hcount
-  have ht := time_identity m
-  rw [← fastCount_eq_shortCount] at ht
+  have hcount := shorts4 m
+  have ht := fast_time m
   rw [show T₇ m=elapsed (familyState m a) m+3 by omega,
     iter_add,family_reaches,lift_elapsed]
 
@@ -2980,11 +2951,7 @@ def badGroup (t a:ℕ) : Prop :=
 private instance (t a:ℕ) : Decidable (badGroup t a) := by unfold badGroup; infer_instance
 
 private lemma digitShorts_mono (n j v:ℕ) : σ n v≤σ (n+j) v := by
-  induction n generalizing v with
-  | zero => exact Nat.zero_le _
-  | succ n ih =>
-    rw [Nat.succ_add,digitShorts,digitShorts]
-    exact Nat.add_le_add_left (ih _) _
+  rw [digitShorts_add]; exact Nat.le_add_right ..
 
 private lemma partial_surplus (s : State) (a j:ℕ) (hj : j<step3Steps (s,a)) :
     j≤1+2*stateOffset s+2*oddCount CL7 (lift (s,a)) j ∧
@@ -3113,24 +3080,10 @@ private lemma flagSum (b : Bool) (l : List Bool) (d:ℕ) (hd : d<4) :
       unfold blockSum
       simp_rw [hstep,ite_eq_left h]; rfl
     rw [he]; clear hstep he
-    induction l generalizing b d with
+    cases l with
     | nil => simp [blockSum,cubeSum,flagValue,matchesFlags,flagMass]
-    | cons c l ih =>
-      have hrec (j:ℕ) (hj : j<4) : blockSum (c::l).length j (flagValue (c::l)) =
-          if decide (j%4=0)=c then 4*flagMass c l else 0 := by
-        by_cases hc : decide (j%4=0)=c
-        · rw [ite_eq_left hc,← ih c j hj hc]
-          unfold blockSum
-          apply congrArg (cubeSum _)
-          funext a
-          have hm : (4*a+j)%4=j%4 := by omega
-          simp [flagValue,matchesFlags,hm,hc]
-        · rw [ite_eq_right hc]
-          unfold blockSum cubeSum
-          apply sum_eq_zero
-          intro a _
-          have hm : (4*a+j)%4=j%4 := by omega
-          simp [flagValue,matchesFlags,hm,hc]
+    | cons c l =>
+      have hrec := flagSum c l
       by_cases hz : d=0
       · subst d
         rw [sum_step_zero _ _ (flags_mod _),hrec 0 (by decide),hrec 2 (by decide)]
@@ -3206,13 +3159,6 @@ theorem family_return_pattern_mass (r:ℕ) (ks : List ℕ) :
   rw [hp] at h ⊢
   exact (family_reindex m l.length (flagValue l) (flags_mod l)).trans h
 
-private lemma bitsUsed_add (m n v:ℕ) :
-    μ (m+n) v=μ m v+μ n (δ^[m] v) := by
-  induction m generalizing v with
-  | zero => simp [μ]
-  | succ m ih =>
-    rw [Nat.succ_add,μ,μ,ih,iter_succ,add_assoc]
-
 theorem family_history_iff (m n a:ℕ) :
     (∀ j≤m+n,(δ^[j] 4)%4 =
       (δ^[j] (boundaryWord (pack (proj (familyState m a)))))%4) ↔
@@ -3263,8 +3209,7 @@ theorem family_history_count (m n:ℕ) :
 theorem prefix_surplus_ge_four_shorts (i j:ℕ) (hj : j<step3Steps (B₇ i)) :
     T₇ i+j+4*F i≤2*O (T₇ i+j) := by
   have hp := (partial_surplus (B₇ i).1 (B₇ i).2 j hj).1
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
+  have ht := fast_time i
   rw [count_add,odd_identity,reaches_block]
   change j≤1+2*stateOffset (B₇ i).1+2*oddCount CL7 (lift (B₇ i)) j at hp
   omega
@@ -3486,8 +3431,7 @@ private lemma surplus_at_block (i k:ℕ) (hi : T₇ i≤k) (hj : k<T₇ (i+1)) :
   refine ⟨hl,?_⟩
   have hp := (partial_surplus (B₇ i).1 (B₇ i).2 j hstep).2
   change 2*stateOffset (B₇ i).1+2*oddCount CL7 (lift (B₇ i)) j≤j+4 at hp
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
+  have ht := fast_time i
   rw [← htime,count_add,odd_identity,reaches_block]
   omega
 
@@ -3799,8 +3743,7 @@ theorem low_bit_block_time (n:ℕ) :
     have := (raw_count_interval h.le).1
     omega
   have hr := (raw_count_interval hle).2
-  have ht := time_identity n
-  rw [← fastCount_eq_shortCount] at ht
+  have ht := fast_time n
   change t+4*F n≤8*n+1
   omega
 
@@ -4022,14 +3965,6 @@ def dyadicBlocks : ℕ → ℕ → ℕ × ℕ
       let (last,right) := half middle
       (last,left+right)
 
-private lemma digitShorts_add (m n v:ℕ) :
-    σ (m+n) v=σ m v+σ n (δ^[m] v) := by
-  have h₁ := shorts_cost m v
-  have h₂ := shorts_cost n (δ^[m] v)
-  have h₃ := shorts_cost (m+n) v
-  rw [bitsUsed_add] at h₃
-  omega
-
 theorem dyadicBlocks_spec (e v:ℕ) :
     dyadicBlocks e v=(δ^[2^e] v, σ (2^e) v) := by
   induction e generalizing v with
@@ -4044,9 +3979,7 @@ theorem dyadicBlocks_spec (e v:ℕ) :
     rw [hp,iter_add,digitShorts_add]
 
 private lemma dyadic_count (e:ℕ) : (dyadicBlocks e 4).2=F (2^e) := by
-  rw [dyadicBlocks_spec]
-  simpa only [show β 0=4 by decide,show F 0=0 by rfl,add_zero,zero_add] using
-    shorts_from_71 (2^e) 0
+  rw [dyadicBlocks_spec]; exact shorts4 _
 
 set_option maxRecDepth 2048 in
 private lemma initial_band (e:ℕ) (hlo : 5≤e) (hhi : e≤13) :
@@ -4149,19 +4082,7 @@ private def snapshot (e:ℕ) : ℕ × ℕ :=
 
 private lemma snapshot_spec (e:ℕ) : let m := (2:ℕ)^(e+3)-8
     snapshot e=(β m%131072,F m) := by
-  simp only [snapshot,beforeEight_spec,boundary_orbit]
-  have hc := shorts_from_71 ((2:ℕ)^(e+3)-8) 0
-  simpa only [show β 0=4 by decide,show F 0=0 by rfl,
-    zero_add,add_zero] using congrArg (fun t => ((δ^[(2:ℕ)^(e+3)-8] 4)%131072,t)) hc
-
-set_option maxRecDepth 2048 in
-private lemma snapshot_10 : snapshot 10=(53288,2746) := by decide +kernel
-set_option maxRecDepth 2048 in
-private lemma snapshot_11 : snapshot 11=(115428,5445) := by decide +kernel
-set_option maxRecDepth 2048 in
-private lemma snapshot_12 : snapshot 12=(2640,10857) := by decide +kernel
-set_option maxRecDepth 2048 in
-private lemma snapshot_13 : snapshot 13=(88484,21778) := by decide +kernel
+  simp only [snapshot,beforeEight_spec,boundary_orbit,shorts4]
 
 private lemma boundary_low_iff (k u w:ℕ) :
     boundaryWord u%2^k=boundaryWord w%2^k ↔ u%2^k=w%2^k := by
@@ -4226,8 +4147,8 @@ private lemma sampled_time (e m d f b r:ℕ)
   rw [hcount] at hrun
   have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hodd)]
   rw [hrun,lowIndex_shift k _ (nonzero_raw k),hz,add_zero]
-  have htime := time_identity m
-  rw [← fastCount_eq_shortCount,← he.2] at htime
+  have htime := fast_time m
+  rw [← he.2] at htime
   dsimp only [k]; omega
 
 private lemma sampled_checkpoint (e m d f b r v:ℕ)
@@ -4243,17 +4164,14 @@ private lemma sampled_checkpoint (e m d f b r v:ℕ)
   rw [hpow]
   exact Nat.add_right_cancel (ht.trans hv.symm)
 
+set_option maxRecDepth 2048 in
 theorem exact_odd_checkpoints :
     D₇ 15=54537 ∧ D₇ 16=109277 ∧
     D₇ 17=218701 ∧ D₇ 18=437168 := by
-  exact ⟨sampled_checkpoint 10 8184 53288 2746 10227 46 54537 (by decide) snapshot_10
-      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
-    sampled_checkpoint 11 16376 115428 5445 41169 46 109277 (by decide) snapshot_11
-      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
-    sampled_checkpoint 12 32760 2640 10857 64743 46 218701 (by decide) snapshot_12
-      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
-    sampled_checkpoint 13 65528 88484 21778 39857 53 437168 (by decide) snapshot_13
-      (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide)⟩
+  refine ⟨sampled_checkpoint 10 8184 53288 2746 10227 46 54537 ?_ ?_ ?_ ?_ ?_ ?_ ?_,
+    sampled_checkpoint 11 16376 115428 5445 41169 46 109277 ?_ ?_ ?_ ?_ ?_ ?_ ?_,
+    sampled_checkpoint 12 32760 2640 10857 64743 46 218701 ?_ ?_ ?_ ?_ ?_ ?_ ?_,
+    sampled_checkpoint 13 65528 88484 21778 39857 53 437168 ?_ ?_ ?_ ?_ ?_ ?_ ?_⟩ <;> decide +kernel
 
 /-- Raw offset for odd index 4(n+1). -/
 def rankOffset (s : State) (a:ℕ) : ℕ :=
@@ -4321,9 +4239,8 @@ theorem doubled_time_discrepancy (n:ℕ) (hn : 0<n) :
     u+4*second≤2*t+4*first+9 ∧ 2*t+4*first≤u+4*second+6 := by
   obtain ⟨h₁,h₂⟩ := odd_time_window n hn
   obtain ⟨h₃,h₄⟩ := odd_time_window (2*n) (by omega)
-  have hn₁ := time_identity n
-  have hn₂ := time_identity (2*n)
-  rw [← fastCount_eq_shortCount] at hn₁ hn₂
+  have hn₁ := fast_time n
+  have hn₂ := fast_time (2*n)
   have hc := shorts_from_71 n n
   rw [show n+n=2*n by omega] at hc
   dsimp only
@@ -4481,54 +4398,43 @@ private lemma two_bit_trace {n a b p t:ℕ} (ht : 0<t) (hd : a ^^^ b=2^p ^^^ 2^(
     rw [dvd_mod,xor_mod,Nat.mod_eq_zero_of_dvd (pow_dvd 2 hk),
       Nat.mod_eq_zero_of_dvd (pow_dvd 2 (show k≤p+t by omega)),xor_zero]
 
+private lemma pad_delta (e:ℕ) : let q := (2:ℕ)^e
+    4 ^^^ paddedWord q=2^(q+2) ^^^ 2^(q+2+q) := by
+  dsimp only
+  rw [paddedWord_pow,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
+    show 2*2^e+2=2^e+2+2^e by omega]
+
+private lemma pad_test (e n:ℕ) : let q := (2:ℕ)^e
+    2*n≤q+F n ↔ μ n (paddedWord q)≤q := by
+  have hd := pad_delta e
+  dsimp only at hd
+  have hp := Nat.two_pow_pos e
+  have ha := two_bit_trace (n:=n) hp hd
+  rw [xor_comm₇] at hd
+  have hb := two_bit_trace (n:=n) hp hd
+  have := bits4 n
+  dsimp only
+  exact ⟨fun h => by have := hb.mp (fun j hj => (ha.mpr (by omega) j hj).symm); omega,
+    fun h => by have := ha.mp (fun j hj => (hb.mpr (by omega) j hj).symm); omega⟩
+
 /-- Warmup lengths q and 2q test consumption of at most q bits. -/
 theorem paired_monomial_trace (e n:ℕ) : let q := (2:ℕ)^e
     (∀ j≤n, (δ^[j] (paddedWord q))%4=(δ^[j] (paddedWord (2*q)))%4) ↔
     2*n≤q+F n := by
   let q := (2:ℕ)^e
-  have hq : 0<q := by dsimp [q]; positivity
-  let u := paddedWord q
-  let v := paddedWord (2*q)
-  have hu : u=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) := paddedWord_pow e
-  have hv := paddedWord_pow (e+1)
-  change paddedWord (2^(e+1))=_ at hv
-  simp only [pow_succ' 2 e] at hv
-  have hv' : v=4 ^^^ 2^(2*q+2) ^^^ 2^(4*q+2) := by
-    convert hv using 1
-    dsimp only [v,q]
-    congr 2
-    omega
-  have du : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
-    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
-      show 2*q+2=q+2+q by omega]
-  have dv : 4 ^^^ v=2^(2*q+2) ^^^ 2^(2*q+2+2*q) := by
-    rw [hv',xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
-      show 4*q+2=2*q+2+2*q by omega]
-  have dvu : v ^^^ u=2^(q+2) ^^^ 2^(q+2+3*q) := by
-    rw [hu,hv',show q+2+3*q=4*q+2 by omega]
-    calc
-      _=((4 ^^^ 4) ^^^ (2^(2*q+2) ^^^ 2^(2*q+2))) ^^^ (2^(q+2) ^^^ 2^(4*q+2)) := by ac_rfl
-      _=_ := by simp only [xor_self₇,zero_xor]
-  have a := two_bit_trace (n:=n) hq du
-  have b := two_bit_trace (n:=n) (by omega : 0<2*q) dv
-  have c := two_bit_trace (n:=n) (by omega : 0<3*q) dvu
-  have d := two_bit_trace (n:=n) (by omega : 0<2*q)
-    (show v ^^^ 4=2^(2*q+2) ^^^ 2^(2*q+2+2*q) by rw [xor_comm₇ v 4]; exact dv)
-  have hc := bitsUsed_orbit n 0
-  change μ n 4+F (0+n)=2*n+0 at hc
-  rw [zero_add,add_zero] at hc
-  change (∀ j≤n, (δ^[j] u)%4=(δ^[j] v)%4) ↔ _
-  constructor
-  · intro h
-    have hvu := c.mp (fun j hj => (h j hj).symm)
-    have hvfour := d.mpr (by omega)
-    have hfouru := a.mp (fun j hj => (hvfour j hj).symm.trans (h j hj).symm)
-    omega
-  · intro h
-    change 2*n≤q+F n at h
-    have hfouru := a.mpr (by omega)
-    have hfourv := b.mpr (by omega)
-    exact fun j hj => (hfouru j hj).symm.trans (hfourv j hj)
+  have h := pad_delta (e+1)
+  dsimp only at h
+  rw [pow_succ' 2 e] at h
+  have hd : paddedWord q ^^^ paddedWord (2*q)=2^(q+2) ^^^ 2^(q+2+3*q) := by
+    have ha := pad_delta e
+    dsimp only [q] at *
+    trans (4 ^^^ paddedWord (2^e)) ^^^ (4 ^^^ paddedWord (2*2^e))
+    · rw [← xor_assoc,xor_right_comm₇ 4,xor_self₇,zero_xor]
+    rw [ha,h,show 2*2^e+2=2^e+2+2^e by omega,
+      show 2^e+2+2^e+2*2^e=2^e+2+3*2^e by omega]
+    rw [xor_assoc,← xor_assoc (2^(2^e+2+2^e)),xor_self₇,zero_xor]
+  exact (two_bit_trace (n:=n) (by dsimp [q]; positivity : 0<3*q) hd).trans
+    (by have := pad_test e n; dsimp only [q] at *; omega)
 
 theorem density_of_paired_monomials
     (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
@@ -4560,11 +4466,7 @@ private def nineteenCount (e:ℕ) : ℕ :=
 
 private lemma nineteenCount_spec (e:ℕ) : nineteenCount e=F (19*2^e) := by
   let t := (2:ℕ)^e
-  have hs (m:ℕ) : σ m 4=F m := by
-    have h := shorts_from_71 m 0
-    simpa only [show β 0=4 by decide,show F 0=0 by rfl,
-      zero_add,add_zero] using h
-  rw [← hs]
+  rw [← shorts4]
   simp only [nineteenCount,dyadicBlocks_spec]
   rw [show (2:ℕ)^(e+4)=16*t by dsimp [t]; rw [pow_add]; ring,
     show (2:ℕ)^(e+1)=2*t by exact pow_succ' 2 e]
@@ -4608,36 +4510,15 @@ private lemma padded_height (q:ℕ) :
 theorem monomial_endpoint (e n:ℕ) : let q := (2:ℕ)^e
     2*n≤q+F n ↔ 2^(2*n+q+2)≤δ^[q+n] (2^(q+2)) := by
   let q := (2:ℕ)^e
-  let z := (2:ℕ)^(q+2)
-  let u := paddedWord q
-  have hq : 0<q := by dsimp [q]; positivity
-  have hu := paddedWord_pow e
-  change u=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) at hu
-  have hd : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
-    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
-      show 2*q+2=q+2+q by omega]
-  have h₄ := two_bit_trace (n:=n) hq hd
-  have hu₄ := two_bit_trace (n:=n) hq
-    (show u ^^^ 4=2^(q+2) ^^^ 2^(q+2+q) by rw [xor_comm₇ u 4]; exact hd)
-  obtain ⟨hpos,hdeg⟩ := padded_height q
-  change log 2 u=2*q+2 at hdeg
-  have hfinish := height_and_cost n u hpos
-  have hc := bitsUsed_orbit n 0
-  change μ n 4+F (0+n)=2*n+0 at hc
-  rw [zero_add,add_zero] at hc
-  change 2*n≤q+F n ↔ 2^(2*n+q+2)≤δ^[q+n] z
-  rw [add_comm q n,iter_add]
-  change _ ↔ 2^(2*n+q+2)≤δ^[n] u
-  rw [← le_log_iff_pow_le (by decide) hfinish.1.ne']
-  constructor
-  · intro hh
-    have ha := h₄.mpr (by omega)
-    have := hu₄.mp (fun j hj => (ha j hj).symm)
-    omega
-  · intro hh
-    have ha := hu₄.mpr (by omega)
-    have := h₄.mp (fun j hj => (ha j hj).symm)
-    omega
+  have hh := height_and_cost n _ (padded_height q).1
+  rw [(padded_height q).2] at hh
+  dsimp only
+  have hp := pad_test e n
+  dsimp only at hp
+  rw [hp,add_comm (2^e) n,iter_add]
+  change μ n (paddedWord q)≤q ↔ 2^(2*n+q+2)≤δ^[n] (paddedWord q)
+  rw [← le_log_iff_pow_le (by decide) hh.1.ne']
+  omega
 
 private lemma monomial_at_scale (e:ℕ) : let t := (2:ℕ)^e
     (∀ j≤19*t, (δ^[j] (paddedWord (32*t)))%4=(δ^[j] (paddedWord (64*t)))%4) ↔
@@ -4667,27 +4548,20 @@ def monomialHeight (n:ℕ) := log 2 (δ^[3*n] (2^(2*n+2)))
 theorem monomialHeight_eq (e:ℕ) : let n := (2:ℕ)^e
     monomialHeight n=4*n+2+F n := by
   let n := (2:ℕ)^e
-  let u := paddedWord (2*n)
-  have hu := paddedWord_pow (e+1)
-  dsimp only at hu
-  rw [show (2:ℕ)^(e+1)=2*n by exact pow_succ' 2 e] at hu
-  have hc := shorts_cost n 4
-  have hd : 4 ^^^ u=2^(2*n+2) ^^^ 2^(2*n+2+2*n) := by
-    dsimp only [u]
-    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
-      show 2*(2*n)+2=2*n+2+2*n by omega]
-  have hist := (two_bit_trace (n:=n) (by dsimp [n]; positivity : 0<2*n) hd).mpr (by omega)
-  have hs := shorts_of_history n 4 u (fun j hj => hist j hj.le)
-  have h₀ := shorts_from_71 n 0
-  change σ n 4+0=F (0+n) at h₀
-  rw [add_zero,zero_add] at h₀
-  obtain ⟨hp,hdegree⟩ := padded_height (2*n)
-  change log 2 u=2*(2*n)+2 at hdegree
-  have hh := (height_and_cost n u hp).2
-  have hcost := shorts_cost n u
+  have hd := pad_delta (e+1)
+  dsimp only at hd
+  rw [pow_succ' 2 e] at hd
+  have hh := (two_bit_trace (n:=n) (by positivity : 0<2*2^e) hd).mpr
+    (by have := bits4 n; unfold n at *; omega)
+  have hs := shorts_of_history n _ _ (fun j hj => hh j hj.le)
+  rw [shorts4] at hs
+  change F n=σ n (paddedWord (2*n)) at hs
+  have ht := (height_and_cost n _ (padded_height (2*n)).1).2
+  rw [(padded_height (2*n)).2] at ht
+  have := shorts_cost n (paddedWord (2*n))
   change monomialHeight n=_
   rw [monomialHeight,show 3*n=n+2*n by omega,iter_add]
-  change log 2 (δ^[n] u)=4*n+2+F n
+  change log 2 (δ^[n] (paddedWord (2*n)))=4*n+2+F n
   omega
 
 theorem density_of_monomial_doublings
@@ -5157,9 +5031,7 @@ private def runSweep (m e:ℕ) : ℕ × Bool :=
 
 private lemma runSweep_eq (m e:ℕ) :
     runSweep m e=bandSweep m e (β (2*2^e)) (F (2*2^e)) := by
-  have h := shorts_from_71 (2*2^e) 0
-  simp only [show β 0=4 by decide,show F 0=0 by rfl,zero_add,add_zero] at h
-  simp only [runSweep,dyadicBlocks_spec,pow_succ' 2 e,boundary_orbit,h]
+  simp only [runSweep,dyadicBlocks_spec,pow_succ' 2 e,boundary_orbit,shorts4]
 
 set_option maxRecDepth 2048 in
 private lemma sweep_certificate : runSweep 11 5=(43418,true) := by decide +kernel
@@ -5194,8 +5066,7 @@ private lemma early_seventeen {k:ℕ} (hk : 3≤k) (hu : k<522) :
 private lemma latest_short_budget {k:ℕ} (hk : 3≤k) :
     ∃ i, k+4*F i≤8*i+10 ∧ k+4*F i≤2*O k := by
   obtain ⟨i,hi,hj⟩ := locate_block hk
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount] at ht
+  have ht := fast_time i
   refine ⟨i,?_,(surplus_at_block i k hi hj).1⟩
   have := step_length (B₇ i)
   rw [blockTime] at hj
@@ -6870,8 +6741,8 @@ theorem surplus_peaks (H:ℕ) : ∃ k≥H,
   have hH : H<q := (show H≤e by unfold e; omega).trans_lt lt_two_pow_self
   have h := dyadic_ceiling e (by unfold e; omega)
   change 288*i≤143*q^2+1206*q at h
-  have ht := time_identity i
-  rw [← fastCount_eq_shortCount,(hit_exact r).2] at ht
+  have ht := fast_time i
+  rw [(hit_exact r).2] at ht
   have ho := odd_identity i
   have hi : r ≤ i := hitTime_strict.id_le r
   have hr : r+2=q := by unfold r; omega
@@ -7602,5 +7473,156 @@ theorem density_of_band_recovery
   have := stalls_mono (fun _ => m) (hj.trans hu.le)
   have := fastCount_mono hl
   omega
+
+open scoped Classical in
+private noncomputable def stay (n x v:ℕ) :=
+  if ∀ j ∈ Icc 1 n, 3*σ j v<x+j then 1 else 0
+
+private lemma stay_mod (n x a b:ℕ) (h : a%2^(2*n)=b%2^(2*n)) :
+    stay n x a=stay n x b := by
+  have he (j) (hj : j ∈ Icc 1 n) : σ j a=σ j b :=
+    shorts_mod (by rw [mem_Icc] at hj; omega) h
+  unfold stay
+  congr 1
+  exact propext (forall_congr' fun j => forall_congr' fun hj => by rw [he j hj])
+
+private lemma stay_step (n x v:ℕ) :
+    stay (n+1) x v=if 3*(if v%4=0 then 1 else 0)≤x then
+      stay n (x+1-3*(if v%4=0 then 1 else 0)) (δ v) else 0 := by
+  classical
+  unfold stay
+  simp only [mem_Icc]
+  by_cases hx : 3*(if v%4=0 then 1 else 0)≤x
+  · rw [ite_eq_left hx]
+    congr 1
+    apply propext
+    constructor
+    · intro h j hj
+      have := h (j+1) (by omega)
+      rw [digitShorts] at this; omega
+    · intro h j hj
+      cases j with
+      | zero => omega
+      | succ j =>
+        rw [digitShorts]
+        by_cases hz : j=0
+        · subst j; rw [digitShorts]; omega
+        have := h j (by omega)
+        omega
+  · rw [ite_eq_right hx]
+    apply ite_eq_right
+    intro h
+    have := h 1 (by omega)
+    rw [digitShorts,digitShorts] at this
+    omega
+
+private lemma stay_le (n x d:ℕ) : blockSum n d (stay n x)≤4^n := by
+  unfold blockSum cubeSum
+  calc
+    _ ≤ ∑ _a ∈ range (2^(2*n)), 1 := sum_le_sum (by intros; unfold stay; split <;> omega)
+    _ = _ := by simp [pow_mul]
+
+private lemma stay_zero (n x:ℕ) (h : x<3) :
+    blockSum (n+1) 0 (stay (n+1) x)=0 := by
+  unfold blockSum cubeSum
+  apply sum_eq_zero
+  intro a _
+  rw [stay_step,ite_eq_right (by simp; omega)]
+
+private lemma stay_split (n a d:ℕ) (hd : d<4) :
+    blockSum (n+1) d (stay (n+1) (if d=0 then a+3 else a)) =
+    if d=0 then 2*(blockSum n 0 (stay n (a+1))+blockSum n 2 (stay n (a+1)))
+    else blockSum n 0 (stay n (a+1))+blockSum n 1 (stay n (a+1))+
+      blockSum n 2 (stay n (a+1))+blockSum n 3 (stay n (a+1)) := by
+  trans blockSum (n+1) d (fun v => stay n (a+1) (δ v))
+  · unfold blockSum cubeSum
+    apply sum_congr rfl
+    intro b _
+    dsimp only
+    rw [stay_step,show (4*b+d)%4=d by omega]
+    split_ifs <;> first | omega | congr 1
+  split
+  · subst d; exact sum_step_zero _ _ (stay_mod _ _)
+  exact sum_step_nonzero _ d (by omega) hd _ (stay_mod _ _)
+
+-- The mean of y is unchanged. Its variance per step is 4 or 3.
+private lemma stay_bound (L n:ℕ) (hn : 3*n+1≤L^2) (x d:ℕ) (hd : d<4) :
+    let y := if d=0 then x-1 else x+3
+    y≤L+1 → 3*n*blockSum (n+1) d (stay (n+1) x)+y^2*4^(n+1)≤2*L*y*4^(n+1) := by
+  induction n generalizing x d with
+  | zero =>
+    intro y hy
+    have : y≤2*L := by
+      by_cases h : L=0
+      · subst L; norm_num at hn
+      omega
+    simp only [mul_zero,zero_mul,zero_add,sq]
+    exact mul_le_right _ (mul_le_right y this)
+  | succ n ih =>
+    intro y hy
+    have hu := stay_le (n+1+1) x d
+    by_cases hb : L≤y
+    · have h : 3*(n+1)+y^2≤2*L*y := by
+        rcases (show y=L ∨ y=L+1 by omega) with h|h <;> rw [h] <;> nlinarith only [hn]
+      nlinarith only [mul_le_right (4^(n+1+1)) h,mul_le_left (3*(n+1)) hu]
+    by_cases hf : d=0 ∧ x<3
+    · obtain ⟨rfl,hx⟩ := hf
+      rw [stay_zero _ _ hx]
+      nlinarith only [mul_le_right (4^(n+1+1)) (mul_le_right y (show y≤2*L by omega))]
+    obtain ⟨a,ha,hx⟩ : ∃ a, x=(if d=0 then a+3 else a) ∧ y=(if d=0 then a+2 else a+3) := by
+      unfold y; split <;> [exact ⟨x-3,by omega,by omega⟩; exact ⟨x,rfl,rfl⟩]
+    have hi := ih (by omega) (a+1)
+    have ha' : a+4≤L+1 := by split at hx <;> omega
+    have h₀ := hi 0 (by decide) (show a≤L+1 by omega)
+    have h₁ := hi 1 (by decide) ha'
+    have h₂ := hi 2 (by decide) ha'
+    have h₃ := hi 3 (by decide) ha'
+    norm_num at h₀ h₁ h₂ h₃
+    rw [ha,stay_split _ _ d hd,pow_succ' 4 (n+1)] at hu
+    rw [ha,stay_split _ _ d hd,pow_succ' 4 (n+1),hx]
+    split_ifs at hu ⊢
+    · nlinarith only [h₀,h₂,hu,Nat.zero_le (4^(n+1))]
+    · nlinarith only [h₀,h₁,h₂,h₃,hu]
+
+/-- Uniform inputs. Take L near the square root of 3n+1. -/
+theorem stalled_mass (n L:ℕ) (hl : 2≤L) (hn : 3*n+1≤L^2) :
+    4*n*((range (4^(n+1))).filter (stalled (n+1))).card+9*4^(n+1)≤6*L*4^(n+1) := by
+  have hm := cube_blocks (n+1) (stay (n+1) 0) (stay_mod _ _)
+  rw [stay_zero _ _ (by decide)] at hm
+  have h := stay_bound L n hn 0
+  have h₁ := h 1 (by decide) (show 3≤L+1 by omega)
+  have h₂ := h 2 (by decide) (show 3≤L+1 by omega)
+  have h₃ := h 3 (by decide) (show 3≤L+1 by omega)
+  norm_num at h₁ h₂ h₃
+  have he : ((range (4^(n+1))).filter (stalled (n+1))).card=
+      cubeSum (2*(n+1)) (stay (n+1) 0) := by
+    rw [card_eq_sum_ones,sum_filter,cubeSum,pow_mul]
+    apply sum_congr rfl
+    intro v _
+    simp [stay,stalled]
+  rw [he]
+  nlinarith only [h₁,h₂,h₃,congrArg (n*·) hm]
+
+/-- If the target fails, a whole range of horizons must all stall often. -/
+theorem stalled_excess (h : ¬S0102) (N:ℕ) :
+    ∃ n≥N, ∀ r : ℕ, 0<r → let m := 48*r^2+1
+      10*m+9≤n →
+      8*r*((range (4^m)).filter (stalled m)).card≤3*4^m ∧
+      3*n<8*stalls (fun _ => m) n := by
+  have hh : ¬∀ n≥N, 2*n+3≤11*F n :=
+    fun hn => h (density_of_fastCount_margin_three ⟨N,hn⟩)
+  push Not at hh
+  obtain ⟨n,hn,hf⟩ := hh
+  refine ⟨n,hn,?_⟩
+  intro r hr m hm
+  have hs : 3*n<8*stalls (fun _ => m) n := by
+    obtain ⟨j,hj,ha,hb⟩ := recovery_cut (fun _ => m) (Nat.zero_le n)
+    have := stalls_mono (fun _ => m) hj
+    omega
+  refine ⟨?_,hs⟩
+  have he := stalled_mass (48*r^2) (12*r+1) (by omega) (by nlinarith)
+  unfold m
+  apply Nat.le_of_mul_le_mul_left _ (show 0<24*r by omega)
+  nlinarith only [he,Nat.zero_le (4^(48*r^2+1))]
 
 end Collatz.P.S0102Aux
