@@ -5,32 +5,45 @@ import Mathlib.Combinatorics.Pigeonhole
 /-! Partial S0102 results for the CL7 orbit of 71.
 Finite density through 1736720, conditional density criteria and
 unconditional odd surplus bounds. Sparse phase tests at the end give
-two growth criteria and an exact count of exceptional launch words. -/
+weighted tail bounds and exact counts. Leading bits index disjoint windows. -/
 
 namespace Collatz.P.S0102Aux
 
 open Collatz Function Finset
-open Nat (shiftRight_eq_div_pow xor_mod_two_pow pow_log_le_self lt_pow_succ_log_self log
-  mod_lt dvd_iff_mod_eq_zero lt_two_pow_self xor_lt_two_pow pow_le_pow_left
+open Collatz.S (S0102)
+open Nat (pow_log_le_self log
+  mod_lt lt_two_pow_self xor_lt_two_pow pow_le_pow_left
   mod_eq_of_lt mod_two_eq_zero_or_one shiftRight_add le_log_iff_pow_le mod_mod ModEq)
+open Function renaming iterate_succ_apply' → iter_succ',
+  iterate_succ_apply → iter_succ,
+  iterate_add_apply → iter_add
+open _root_.Nat renaming shiftRight_eq_div_pow → shr_div,
+  xor_mod_two_pow → xor_mod,
+  lt_pow_succ_log_self → lt_pow_log,
+  dvd_iff_mod_eq_zero → dvd_mod,
+  pow_dvd_pow → pow_dvd,
+  mul_le_mul_left → mul_le_left,
+  mul_le_mul_right → mul_le_right
 open Collatz.D.CarryLessFamily Collatz.P.S0018Aux
+open Collatz.P.S0018Aux renaming xor_comm → xor_comm₇, xor_self → xor_self₇,
+  xor_right_comm → xor_right_comm₇, xor_zero → xor_zero₇
 
 local notation "O" => oddCount CL7 71
 
 local notation "P₇" => clMul 7
 
-private theorem pow2_mono {m n:ℕ} (h : m≤n) : 2^m≤2^n :=
+private lemma pow2_mono {m n:ℕ} (h : m≤n) : 2^m≤2^n :=
   Nat.pow_le_pow_right (by decide) h
 
 def pack (x : Bool × ℕ) : ℕ := (if x.1 then 1 else 0) ^^^ (2*x.2)
 
-private theorem pack_eq (b : Bool) (a:ℕ) :
-    pack (b, a) = (if b then 1 else 0)+2*a := by
+private lemma pack_eq (b : Bool) (a:ℕ) :
+    pack (b, a)=(if b then 1 else 0)+2*a := by
   cases b
   · simp [pack]
   · exact one_xor_two_mul a
 
-private theorem pack_injective : Injective pack := by
+private lemma pack_injective : Injective pack := by
   rintro ⟨b, a⟩ ⟨c, d⟩ h
   rw [pack_eq, pack_eq] at h
   cases b <;> cases c <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add] at h <;>
@@ -43,70 +56,70 @@ def linear (u:ℕ) : ℕ := jump 1 u
 local notation "Λ" => linear
 
 def wordStep (u:ℕ) : ℕ :=
-  if u%4 = 2 then (2*Λ u) ^^^ 2 else Λ u
+  if u%4=2 then (2*Λ u) ^^^ 2 else Λ u
 
-private theorem linear_eq_divs (u:ℕ) :
-    Λ u = u ^^^ (u/2) ^^^ (u/4) := by
-  simp [linear, jump, shiftRight_eq_div_pow]
+private lemma linear_eq_divs (u:ℕ) :
+    Λ u=u ^^^ (u/2) ^^^ (u/4) := by
+  simp [linear,jump,shr_div]
 
-private theorem linear_xor (a b:ℕ) :
-    Λ (a ^^^ b) = Λ a ^^^ Λ b := by
+private lemma linear_xor (a b:ℕ) :
+    Λ (a ^^^ b)=Λ a ^^^ Λ b := by
   apply Nat.eq_of_testBit_eq
   intro i
   simp only [linear, jump, Nat.testBit_xor, Nat.testBit_shiftRight]
   have shuffle (a b c d e f : Bool) :
-      ((a ^^ d) ^^ (b ^^ e) ^^ (c ^^ f)) = ((a ^^ b ^^ c) ^^ (d ^^ e ^^ f)) := by
+      ((a ^^ d) ^^ (b ^^ e) ^^ (c ^^ f))=((a ^^ b ^^ c) ^^ (d ^^ e ^^ f)) := by
     cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
   exact shuffle _ _ _ _ _ _
 
-private theorem linear_eight (a:ℕ) :
-    Λ (8*a) = 2*P₇ a := by
+private lemma linear_eight (a:ℕ) :
+    Λ (8*a)=2*P₇ a := by
   rw [linear, jump, clMul_seven, two_mul_xor, two_mul_xor]
-  simp only [shiftRight_eq_div_pow, Nat.reducePow, Nat.reduceAdd]
-  rw [show 8*a/2 = 2*(2*a) by omega, show 8*a/4 = 2*a by omega]
-  rw [show 8*a = 2*(4*a) by ring]
+  simp only [shr_div,Nat.reducePow,Nat.reduceAdd]
+  rw [show 8*a/2=2*(2*a) by omega,show 8*a/4=2*a by omega]
+  rw [show 8*a=2*(4*a) by ring]
   apply Nat.eq_of_testBit_eq
   intro j
   simp only [Nat.testBit_xor]
   cases (2*(4*a)).testBit j <;> cases (2*(2*a)).testBit j <;>
     cases (2*a).testBit j <;> decide
 
-private theorem packed_split (b : Bool) (r a:ℕ) (hr : r < 4) :
-    pack (b, r+4*a) = pack (b, r) ^^^ (8*a) := by
+private lemma packed_split (b : Bool) (r a:ℕ) (hr : r<4) :
+    pack (b, r+4*a)=pack (b, r) ^^^ (8*a) := by
   rw [← xor_eq_add_of_lt_four hr a]
   simp only [pack, two_mul_xor, xor_assoc]
-  rw [show 2*(4*a) = 8*a by ring]
+  rw [show 2*(4*a)=8*a by ring]
 
-private theorem linear_packed (b : Bool) (r a:ℕ) (hr : r < 4) :
-    Λ (pack (b, r+4*a)) = Λ (pack (b, r)) ^^^ (2*P₇ a) := by
+private lemma linear_packed (b : Bool) (r a:ℕ) (hr : r<4) :
+    Λ (pack (b, r+4*a))=Λ (pack (b, r)) ^^^ (2*P₇ a) := by
   rw [packed_split b r a hr, linear_xor, linear_eight]
 
-private theorem pack_clMul (b : Bool) (r a:ℕ) :
-    pack (b, P₇ a ^^^ r) = pack (b, r) ^^^ (2*P₇ a) := by
+private lemma pack_clMul (b : Bool) (r a:ℕ) :
+    pack (b, P₇ a ^^^ r)=pack (b, r) ^^^ (2*P₇ a) := by
   simp only [pack, two_mul_xor]
-  rw [S0018Aux.xor_comm (2*P₇ a) (2*r), ← xor_assoc]
+  rw [xor_comm₇ (2*P₇ a) (2*r),← xor_assoc]
 
-private theorem twice_xor_low (b a r:ℕ) :
-    (2*(b ^^^ (2*a))) ^^^ r = (2*b ^^^ r) ^^^ (4*a) := by
-  rw [two_mul_xor, S0018Aux.xor_right_comm, show 2*(2*a) = 4*a by ring]
+private lemma twice_xor_low (b a r:ℕ) :
+    (2*(b ^^^ (2*a))) ^^^ r=(2*b ^^^ r) ^^^ (4*a) := by
+  rw [two_mul_xor,xor_right_comm₇,show 2*(2*a)=4*a by ring]
 
-private theorem pack_mod_four (b : Bool) (r a:ℕ) :
-    pack (b, r+4*a)%4 = pack (b, r)%4 := by
+private lemma pack_mod_four (b : Bool) (r a:ℕ) :
+    pack (b, r+4*a)%4=pack (b, r)%4 := by
   rw [pack_eq, pack_eq]
   omega
 
 /-- Packed dynamics with one exceptional residue. -/
-theorem pack_step (x : Bool × ℕ) : pack (step2 x) = wordStep (pack x) := by
+theorem pack_step (x : Bool × ℕ) : pack (step2 x)=wordStep (pack x) := by
   rcases x with ⟨b, a⟩
-  obtain ⟨r, u, hr, rfl⟩ : ∃ r u : ℕ, r < 4 ∧ a = r+4*u :=
+  obtain ⟨r,u,hr,rfl⟩ : ∃ r u : ℕ,r<4 ∧ a=r+4*u :=
     ⟨a%4, a/4, mod_lt _ (by decide), by omega⟩
-  have h2 : (r+4*u)%2 = r%2 := by omega
-  have h4 : (r+4*u)%4 = r := by omega
-  have hd : (r+4*u)/4 = u := by omega
-  have hd' : (r+4*u)/2 = r/2+2*u := by omega
-  have hu0 : 4*u%2 = 0 := by omega
-  have hu4 : 4*u%4 = 0 := by omega
-  have hud : 4*u/4 = u := by omega
+  have h2 : (r+4*u)%2=r%2 := by omega
+  have h4 : (r+4*u)%4=r := by omega
+  have hd : (r+4*u)/4=u := by omega
+  have hd' : (r+4*u)/2=r/2+2*u := by omega
+  have hu0 : 4*u%2=0 := by omega
+  have hu4 : 4*u%4=0 := by omega
+  have hud : 4*u/4=u := by omega
   unfold wordStep
   rw [pack_mod_four, linear_packed _ _ _ hr]
   interval_cases r <;> cases b <;>
@@ -119,7 +132,7 @@ theorem pack_step (x : Bool × ℕ) : pack (step2 x) = wordStep (pack x) := by
   · rw [pack_clMul, clMul_two_mul_right]
     change 4 ^^^ (2*(2*P₇ u)) =
       (2*(3 ^^^ (2*P₇ u))) ^^^ 2
-    rw [twice_xor_low, show 2*(2*P₇ u) = 4*P₇ u by ring]
+    rw [twice_xor_low,show 2*(2*P₇ u)=4*P₇ u by ring]
     rfl
   · rw [pack_clMul]
     rfl
@@ -128,53 +141,53 @@ theorem pack_step (x : Bool × ℕ) : pack (step2 x) = wordStep (pack x) := by
   · rw [pack_clMul]
     rfl
   · rw [← one_xor_two_mul, clMul_xor_right, clMul_one_right,
-      S0018Aux.xor_right_comm, S0018Aux.xor_comm (7 ^^^ 2), pack_clMul, clMul_two_mul_right]
+      xor_right_comm₇,xor_comm₇ (7 ^^^ 2),pack_clMul,clMul_two_mul_right]
     change 10 ^^^ (2*(2*P₇ u)) =
       (2*(4 ^^^ (2*P₇ u))) ^^^ 2
-    rw [twice_xor_low, show 2*(2*P₇ u) = 4*P₇ u by ring]
+    rw [twice_xor_low,show 2*(2*P₇ u)=4*P₇ u by ring]
     rfl
   · rw [pack_clMul]
     rfl
 
-private theorem jump_double (q u:ℕ) :
-    jump q (jump q u) = jump (q+q) u := by
+private lemma jump_double (q u:ℕ) :
+    jump q (jump q u)=jump (q+q) u := by
   apply Nat.eq_of_testBit_eq
   intro j
   simp only [jump, Nat.testBit_xor, Nat.testBit_shiftRight]
-  simp only [Nat.add_left_comm, Nat.add_comm]
+  simp only [add_left_comm,add_comm]
   have cancel (a b c d e : Bool) :
-      ((a ^^ b ^^ c) ^^ (b ^^ c ^^ d) ^^ (c ^^ d ^^ e)) = (a ^^ c ^^ e) := by
+      ((a ^^ b ^^ c) ^^ (b ^^ c ^^ d) ^^ (c ^^ d ^^ e))=(a ^^ c ^^ e) := by
     cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
   exact cancel (u.testBit j) (u.testBit (q+j)) (u.testBit (q+(q+j)))
     (u.testBit (q+(q+(q+j)))) (u.testBit (q+(q+(q+(q+j)))))
 
-theorem linear_pow (e u:ℕ) : Λ^[2^e] u = jump (2^e) u := by
+theorem linear_pow (e u:ℕ) : Λ^[2^e] u=jump (2^e) u := by
   induction e generalizing u with
   | zero => rfl
   | succ e ih =>
-    rw [show 2^(e+1) = 2^e+2^e by rw [pow_succ]; omega,
-      iterate_add_apply, ih, ih, jump_double]
+    rw [show 2^(e+1)=2^e+2^e by rw [pow_succ]; omega,
+      iter_add,ih,ih,jump_double]
 
-theorem linear_period {e u:ℕ} (h : u < 2^(2^e)) : Λ^[2^e] u = u := by
-  rw [linear_pow, jump, shiftRight_eq_div_pow, shiftRight_eq_div_pow,
+theorem linear_period {e u:ℕ} (h : u<2^(2^e)) : Λ^[2^e] u=u := by
+  rw [linear_pow,jump,shr_div,shr_div,
     Nat.div_eq_of_lt h, Nat.div_eq_of_lt (h.trans_le
       (pow2_mono (Nat.le_add_right _ _))), xor_zero, xor_zero]
 
 theorem linear_period_iff (e u:ℕ) :
-    Λ^[2^e] u = u ↔ u < 2^(2^e) := by
+    Λ^[2^e] u=u ↔ u<2^(2^e) := by
   constructor
   · intro h
     let q := (2:ℕ)^e
-    rw [linear_pow, jump, shiftRight_eq_div_pow, shiftRight_eq_div_pow,
+    rw [linear_pow,jump,shr_div,shr_div,
       xor_assoc] at h
-    conv_rhs at h => rw [← S0018Aux.xor_zero u]
-    change u ^^^ (u/2^q ^^^ u/2^(q+q)) = u ^^^ 0 at h
+    conv_rhs at h => rw [← xor_zero₇ u]
+    change u ^^^ (u/2^q ^^^ u/2^(q+q))=u ^^^ 0 at h
     have hdiv := xor_eq_zero_iff.mp (xor_cancel_left h)
     by_contra! hu
-    change 2^q ≤ u at hu
-    have hpos : 0 < u/2^q := Nat.div_pos hu (by positivity)
-    have hql : 1 < (2:ℕ)^q := Nat.one_lt_two_pow (by dsimp [q]; positivity)
-    have hlt : u/2^(q+q) < u/2^q := by
+    change 2^q≤u at hu
+    have hpos : 0<u/2^q := Nat.div_pos hu (by positivity)
+    have hql : 1<(2:ℕ)^q := Nat.one_lt_two_pow (by dsimp [q]; positivity)
+    have hlt : u/2^(q+q)<u/2^q := by
       rw [pow_add, ← Nat.div_div_eq_div_mul]
       exact Nat.div_lt_self hpos hql
     omega
@@ -184,188 +197,188 @@ def wordAt (i:ℕ) : ℕ := pack (step2^[i] (false, 1))
 
 local notation "W" => wordAt
 
-private theorem wordAt_succ (i:ℕ) : W (i+1) = wordStep (W i) := by
-  rw [wordAt, iterate_succ_apply', pack_step]
+private lemma wordAt_succ (i:ℕ) : W (i+1)=wordStep (W i) := by
+  rw [wordAt,iter_succ',pack_step]
   rfl
 
-private theorem wordAt_injective : Injective W :=
+private lemma wordAt_injective : Injective W :=
   pack_injective.comp step2_iter_injective
 
 /-! Insert a bit before the linear update. -/
 
-theorem fast_as_linear {u:ℕ} (h : u%4 = 2) :
-    wordStep u = Λ (2*(u+1)) := by
+theorem fast_as_linear {u:ℕ} (h : u%4=2) :
+    wordStep u=Λ (2*(u+1)) := by
   let v := u+1
-  have hu : u = 2*(u/2) := by omega
-  have huv : v = 1 ^^^ u := by
+  have hu : u=2*(u/2) := by omega
+  have huv : v=1 ^^^ u := by
     calc
-      v = 1+2*(u/2) := by dsimp [v]; omega
-      _ = 1 ^^^ (2*(u/2)) := (one_xor_two_mul _).symm
-      _ = 1 ^^^ u := by rw [← hu]
-  have hv₁ : v = 1 ^^^ (2*(v/2)) := by
+      v=1+2*(u/2) := by dsimp [v]; omega
+      _=1 ^^^ (2*(u/2)) := (one_xor_two_mul _).symm
+      _=1 ^^^ u := by rw [← hu]
+  have hv₁ : v=1 ^^^ (2*(v/2)) := by
     rw [one_xor_two_mul]
     dsimp [v]
     omega
-  have hv₂ : v/2 = 1 ^^^ (2*(v/4)) := by
+  have hv₂ : v/2=1 ^^^ (2*(v/4)) := by
     rw [one_xor_two_mul]
     dsimp [v]
     omega
-  have hp : v ^^^ (v/2) = 2*(v/2) ^^^ 2*(v/4) := by
+  have hp : v ^^^ (v/2)=2*(v/2) ^^^ 2*(v/4) := by
     calc
-      _ = (1 ^^^ 2*(v/2)) ^^^ (1 ^^^ 2*(v/4)) :=
+      _=(1 ^^^ 2*(v/2)) ^^^ (1 ^^^ 2*(v/4)) :=
         congrArg₂ Nat.xor hv₁ hv₂
-      _ = _ := by rw [xor_four, S0018Aux.xor_self, zero_xor]
-  have hh : Λ (2*v) = 2*Λ v := by
-    rw [linear_eq_divs, show 2*v/2 = v by omega, show 2*v/4 = v/2 by omega,
+      _=_ := by rw [xor_four,xor_self₇,zero_xor]
+  have hh : Λ (2*v)=2*Λ v := by
+    rw [linear_eq_divs,show 2*v/2=v by omega,show 2*v/4=v/2 by omega,
       xor_assoc, hp, linear_eq_divs v, two_mul_xor, two_mul_xor,
       xor_assoc]
   rw [wordStep, ite_eq_left h]
-  change _ = Λ (2*v)
-  rw [hh, huv, linear_xor, two_mul_xor, S0018Aux.xor_comm (2*Λ 1)]
+  change _=Λ (2*v)
+  rw [hh,huv,linear_xor,two_mul_xor,xor_comm₇ (2*Λ 1)]
   rfl
 
-private theorem follow_linear (i k u:ℕ) (h₀ : W i = u)
-    (h : ∀ j < k, (Λ^[j] u)%4 ≠ 2) :
-    W (i+k) = Λ^[k] u := by
+private lemma follow_linear (i k u:ℕ) (h₀ : W i=u)
+    (h : ∀ j<k,(Λ^[j] u)%4≠2) :
+    W (i+k)=Λ^[k] u := by
   induction k with
   | zero => exact h₀
   | succ k ih =>
     have heq := ih (fun j hj => h j (hj.trans (Nat.lt_succ_self k)))
     rw [Nat.add_succ, wordAt_succ, heq, wordStep,
-      ite_eq_right (h k (Nat.lt_succ_self k)), iterate_succ_apply']
+      ite_eq_right (h k (Nat.lt_succ_self k)),iter_succ']
 
-theorem wordAt_fast_return {i r:ℕ} (hi : W i%4 = 2) (hr : 0 < r)
-    (h : ∀ j : ℕ, 0 < j → j < r →
-      (Λ^[j] (2*(W i+1)))%4 ≠ 2) :
-    W (i+r) = Λ^[r] (2*(W i+1)) := by
+theorem wordAt_fast_return {i r:ℕ} (hi : W i%4=2) (hr : 0<r)
+    (h : ∀ j : ℕ, 0<j → j<r →
+      (Λ^[j] (2*(W i+1)))%4≠2) :
+    W (i+r)=Λ^[r] (2*(W i+1)) := by
   obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
   let u := 2*(W i+1)
-  have hs : W (i+1) = Λ u := by rw [wordAt_succ]; exact fast_as_linear hi
-  have h' : ∀ j < t, (Λ^[j] (Λ u))%4 ≠ 2 := by
+  have hs : W (i+1)=Λ u := by rw [wordAt_succ]; exact fast_as_linear hi
+  have h' : ∀ j<t,(Λ^[j] (Λ u))%4≠2 := by
     intro j hj
-    rw [← iterate_succ_apply]
+    rw [← iter_succ]
     exact h (j+1) (by omega) (by omega)
-  rw [show i+(t+1) = (i+1)+t by omega]
+  rw [show i+(t+1)=(i+1)+t by omega]
   exact (follow_linear (i+1) t (Λ u) hs h').trans
-    (iterate_succ_apply Λ t u).symm
+    (iter_succ Λ t u).symm
 
 private def trailWord : ℕ → ℕ
   | 0 => 0
   | n+1 => 6+8*trailWord n
 
-private theorem eight_mul_xor (a b:ℕ) : 8*(a ^^^ b) = 8*a ^^^ 8*b := by
-  rw [show 8*(a ^^^ b) = 2*(4*(a ^^^ b)) by ring, four_mul_xor, two_mul_xor]
+private lemma eight_mul_xor (a b:ℕ) : 8*(a ^^^ b)=8*a ^^^ 8*b := by
+  rw [show 8*(a ^^^ b)=2*(4*(a ^^^ b)) by ring,four_mul_xor,two_mul_xor]
   congr 1 <;> ring
 
-private theorem low_xor_eight (r a:ℕ) (hr : r < 4) :
-    (2*r) ^^^ (8*a) = 2*r+8*a := by
-  rw [show 8*a = 2*(4*a) by ring, ← two_mul_xor, xor_eq_add_of_lt_four hr]
+private lemma low_xor_eight (r a:ℕ) (hr : r<4) :
+    (2*r) ^^^ (8*a)=2*r+8*a := by
+  rw [show 8*a=2*(4*a) by ring,← two_mul_xor,xor_eq_add_of_lt_four hr]
   ring
 
-private theorem linear_eight_of_two (a:ℕ) (ha : a%4 = 2) :
-    Λ (8*a) = 4 ^^^ (8*Λ a) := by
-  have h₁ : 8*a/2 = 8*(a/2) := by omega
-  have h₂ : 8*a/4 = 4+8*(a/4) := by omega
+private lemma linear_eight_of_two (a:ℕ) (ha : a%4=2) :
+    Λ (8*a)=4 ^^^ (8*Λ a) := by
+  have h₁ : 8*a/2=8*(a/2) := by omega
+  have h₂ : 8*a/4=4+8*(a/4) := by omega
   rw [linear_eq_divs, linear_eq_divs a, h₁, h₂, ← low_xor_eight 2 (a/4) (by decide),
     eight_mul_xor, eight_mul_xor]
-  rw [S0018Aux.xor_comm 4 (8*(a/4)), ← xor_assoc,
-    S0018Aux.xor_comm 4]
+  rw [xor_comm₇ 4 (8*(a/4)),← xor_assoc,
+    xor_comm₇ 4]
 
-private theorem linear_trailWord (n:ℕ) :
-    Λ (trailWord (n+1)) = 4*8^n := by
+private lemma linear_trailWord (n:ℕ) :
+    Λ (trailWord (n+1))=4*8^n := by
   induction n with
   | zero => decide
   | succ n ih =>
     rw [trailWord, ← low_xor_eight 3 (trailWord (n+1)) (by decide), linear_xor,
-      show Λ 6 = 4 by decide,
+      show Λ 6=4 by decide,
       linear_eight_of_two _ (by rw [trailWord]; omega),
-      ← xor_assoc, S0018Aux.xor_self, zero_xor, ih, pow_succ]
+      ← xor_assoc,xor_self₇,zero_xor,ih,pow_succ]
     ring
 
-private theorem linear_four (a:ℕ) : Λ (4*a) = P₇ a := by
-  rw [linear_eq_divs, clMul_seven, show 4*a/2 = 2*a by omega, show 4*a/4 = a by omega,
-    S0018Aux.xor_right_comm (4*a), S0018Aux.xor_comm (4*a)]
-  exact S0018Aux.xor_right_comm _ _ _
+private lemma linear_four (a:ℕ) : Λ (4*a)=P₇ a := by
+  rw [linear_eq_divs,clMul_seven,show 4*a/2=2*a by omega,show 4*a/4=a by omega,
+    xor_right_comm₇ (4*a),xor_comm₇ (4*a)]
+  exact xor_right_comm₇ _ _ _
 
-private theorem clMul_pow_two (t a:ℕ) : P₇ (2^t*a) = 2^t*P₇ a := by
+private lemma clMul_pow_two (t a:ℕ) : P₇ (2^t*a)=2^t*P₇ a := by
   induction t with
   | zero => simp
   | succ t ih => rw [pow_succ', mul_assoc, clMul_two_mul_right, ih, mul_assoc]
 
-private theorem linear_factored (t r a:ℕ) :
-    Λ^[t] (2^(2*t+r)*a) = 2^r*(P₇)^[t] a := by
+private lemma linear_factored (t r a:ℕ) :
+    Λ^[t] (2^(2*t+r)*a)=2^r*(P₇)^[t] a := by
   induction t generalizing a with
   | zero => simp
   | succ t ih =>
-    rw [iterate_succ_apply, iterate_succ_apply,
-      show 2*(t+1)+r = (2*t+r)+2 by omega, pow_add]
-    rw [show 2^(2*t+r)*2^2*a = 4*(2^(2*t+r)*a) by ring,
+    rw [iter_succ,iter_succ,
+      show 2*(t+1)+r=(2*t+r)+2 by omega,pow_add]
+    rw [show 2^(2*t+r)*2^2*a=4*(2^(2*t+r)*a) by ring,
       linear_four, clMul_pow_two, ih]
 
-private theorem clMul_iter_odd (t:ℕ) : ((P₇)^[t] 1)%2 = 1 := by
+private lemma clMul_iter_odd (t:ℕ) : ((P₇)^[t] 1)%2=1 := by
   induction t with
   | zero => decide
   | succ t ih =>
     let a := (P₇)^[t] 1
-    rw [iterate_succ_apply', clMul_seven, mod_two_xor, mod_two_xor]
-    change (if (if a%2 = (2*a)%2 then 0 else 1) = (4*a)%2 then 0 else 1) = 1
-    have ha : a%2 = 1 := ih
-    simp [ha, show (2*a)%2 = 0 by omega, show (4*a)%2 = 0 by omega]
+    rw [iter_succ',clMul_seven,mod_two_xor,mod_two_xor]
+    change (if (if a%2=(2*a)%2 then 0 else 1)=(4*a)%2 then 0 else 1)=1
+    have ha : a%2=1 := ih
+    simp [ha,show (2*a)%2=0 by omega,show (4*a)%2=0 by omega]
 
 /-- Other seeds allow arbitrarily long first returns. -/
 theorem long_first_return_family (n:ℕ) :
-    ∃ u : ℕ, u%4 = 2 ∧
-      (∀ j, 0 < j → j < 3*n+3 → (Λ^[j] (2*(u+1)))%4 ≠ 2) ∧
-      (Λ^[3*n+3] (2*(u+1)))%4 = 2 := by
+    ∃ u : ℕ, u%4=2 ∧
+      (∀ j,0<j → j<3*n+3 → (Λ^[j] (2*(u+1)))%4≠2) ∧
+      (Λ^[3*n+3] (2*(u+1)))%4=2 := by
   let u := 2+4*trailWord (2*n+1)
-  have hu : u%4 = 2 := by dsimp [u]; omega
-  have ht : 2*(u+1) = trailWord (2*n+2) := by
+  have hu : u%4=2 := by dsimp [u]; omega
+  have ht : 2*(u+1)=trailWord (2*n+2) := by
     dsimp [u]
-    conv_rhs => rw [show 2*n+2 = (2*n+1)+1 by omega, trailWord]
+    conv_rhs => rw [show 2*n+2=(2*n+1)+1 by omega,trailWord]
     ring
-  have hw : Λ (2*(u+1)) = 2^(6*n+5) := by
-    rw [ht, linear_trailWord, show (4:ℕ) = 2^2 by decide, show (8:ℕ) = 2^3 by decide,
+  have hw : Λ (2*(u+1))=2^(6*n+5) := by
+    rw [ht,linear_trailWord,show (4:ℕ)=2^2 by decide,show (8:ℕ)=2^3 by decide,
       ← pow_mul, ← pow_add]
     congr 1; omega
   refine ⟨u, hu, ?_, ?_⟩
   · intro j hj hl
     obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hj.ne'
-    have hl' : 2*t+3 ≤ 6*n+5 := by omega
+    have hl' : 2*t+3≤6*n+5 := by omega
     let r := (6*n+5)-2*t
-    have he : 6*n+5 = 2*t+r := by dsimp [r]; omega
-    have hr : 2 ≤ r := by dsimp [r]; omega
-    rw [iterate_succ_apply, hw, he, ← mul_one (2^(2*t+r)), linear_factored]
-    rw [show r = (r-2)+2 by omega, pow_add,
-      show (2:ℕ)^2 = 4 by decide, mul_comm (2^(r-2)) 4, mul_assoc]
+    have he : 6*n+5=2*t+r := by dsimp [r]; omega
+    have hr : 2≤r := by dsimp [r]; omega
+    rw [iter_succ,hw,he,← mul_one (2^(2*t+r)),linear_factored]
+    rw [show r=(r-2)+2 by omega,pow_add,
+      show (2:ℕ)^2=4 by decide,mul_comm (2^(r-2)) 4,mul_assoc]
     omega
-  · rw [show 3*n+3 = (3*n+2)+1 by omega, iterate_succ_apply, hw,
-      show 6*n+5 = 2*(3*n+2)+1 by omega, ← mul_one (2^(2*(3*n+2)+1)), linear_factored]
+  · rw [show 3*n+3=(3*n+2)+1 by omega,iter_succ,hw,
+      show 6*n+5=2*(3*n+2)+1 by omega,← mul_one (2^(2*(3*n+2)+1)),linear_factored]
     have hb := clMul_iter_odd (3*n+2)
-    change (2*((P₇)^[3*n+2] 1))%4 = 2
+    change (2*((P₇)^[3*n+2] 1))%4=2
     omega
 
-private theorem linear_segment (i k:ℕ)
-    (h : ∀ j < k, W (i+j)%4 ≠ 2) :
-    W (i+k) = Λ^[k] (W i) := by
+private lemma linear_segment (i k:ℕ)
+    (h : ∀ j<k, W (i+j)%4≠2) :
+    W (i+k)=Λ^[k] (W i) := by
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [Nat.add_succ, wordAt_succ, wordStep,
-      ite_eq_right (h k (Nat.lt_succ_self k)), iterate_succ_apply']
+      ite_eq_right (h k (Nat.lt_succ_self k)),iter_succ']
     exact congrArg Λ (ih (fun j hj => h j (hj.trans (Nat.lt_succ_self k))))
 
-theorem fast_within_period {i e:ℕ} (h : W i < 2^(2^e)) :
-    ∃ j < 2^e, W (i+j)%4 = 2 := by
+theorem fast_within_period {i e:ℕ} (h : W i<2^(2^e)) :
+    ∃ j<2^e, W (i+j)%4=2 := by
   by_contra! hslow
   have hp := linear_segment i (2^e) hslow
   rw [linear_period h] at hp
   have hi := wordAt_injective hp
-  have he : 0 < (2:ℕ)^e := by positivity
+  have he : 0<(2:ℕ)^e := by positivity
   omega
 
 def fastCount : ℕ → ℕ
   | 0 => 0
-  | i+1 => fastCount i+if W i%4 = 2 then 1 else 0
+  | i+1 => fastCount i+if W i%4=2 then 1 else 0
 
 local notation "F" => fastCount
 
@@ -375,171 +388,171 @@ theorem fastCount_mono : Monotone fastCount := by
   rw [fastCount]
   exact Nat.le_add_right _ _
 
-private theorem xor_shift_right (a b s:ℕ) :
-    (a ^^^ b) >>> s = (a >>> s) ^^^ (b >>> s) := by
+private lemma xor_shift_right (a b s:ℕ) :
+    (a ^^^ b) >>> s=(a >>> s) ^^^ (b >>> s) := by
   apply Nat.eq_of_testBit_eq
   intro j
   simp only [Nat.testBit_xor, Nat.testBit_shiftRight]
 
-private theorem linear_shift (u s:ℕ) :
-    Λ u >>> s = Λ (u >>> s) := by
+private lemma linear_shift (u s:ℕ) :
+    Λ u >>> s=Λ (u >>> s) := by
   apply Nat.eq_of_testBit_eq
   intro j
   simp only [linear, jump, Nat.testBit_shiftRight, Nat.testBit_xor,
-    Nat.add_assoc, Nat.add_comm]
+    add_assoc,add_comm]
 
-private theorem twice_shift_succ (a s:ℕ) :
-    (2*a) >>> (s+1) = a >>> s := by
+private lemma twice_shift_succ (a s:ℕ) :
+    (2*a) >>> (s+1)=a >>> s := by
   apply Nat.eq_of_testBit_eq
   intro j
   simp only [Nat.testBit_shiftRight]
-  rw [show (s+1)+j = (s+j)+1 by omega, testBit_two_mul_succ]
+  rw [show (s+1)+j=(s+j)+1 by omega,testBit_two_mul_succ]
 
 def topFour (i:ℕ) : ℕ := W i >>> (F i-2)
 
-private theorem topFour_succ {i:ℕ} (hi : 3 ≤ F i) :
-    topFour (i+1) = Λ (topFour i) := by
+private lemma topFour_succ {i:ℕ} (hi : 3≤F i) :
+    topFour (i+1)=Λ (topFour i) := by
   unfold topFour
   rw [wordAt_succ, wordStep, fastCount]
   split <;> rename_i h
-  · have hs : F i+1-2 = (F i-2)+1 := by omega
-    have hz : (2:ℕ) >>> ((F i-2)+1) = 0 := by
-      rw [shiftRight_eq_div_pow]
-      exact Nat.div_eq_of_lt (lt_of_lt_of_le (by decide : (2:ℕ) < 2^2)
+  · have hs : F i+1-2=(F i-2)+1 := by omega
+    have hz : (2:ℕ) >>> ((F i-2)+1)=0 := by
+      rw [shr_div]
+      exact Nat.div_eq_of_lt (lt_of_lt_of_le (by decide : (2:ℕ)<2^2)
         (pow2_mono (by omega)))
     rw [hs, xor_shift_right, twice_shift_succ, hz, xor_zero, linear_shift]
-  · rw [Nat.add_zero, linear_shift]
+  · rw [add_zero,linear_shift]
 
 /-- The top four bits of 71 follow a four-cycle. -/
 theorem topFour_class {i:ℕ} (hi : 6 ≤ i) :
-    topFour i = 12 ∨ topFour i = 9 ∨ topFour i = 15 ∨ topFour i = 11 := by
+    topFour i=12 ∨ topFour i=9 ∨ topFour i=15 ∨ topFour i=11 := by
   obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hi
   induction j with
   | zero => decide +kernel
   | succ j ih =>
-    have hc : 3 ≤ F (6+j) := (by decide +kernel : 3 ≤ F 6).trans
+    have hc : 3≤F (6+j) := (by decide +kernel : 3≤F 6).trans
       (fastCount_mono (by omega))
     rw [Nat.add_succ, topFour_succ hc]
     rcases ih (by omega) with h | h | h | h <;> (rw [h]; decide)
 
-private theorem trail_input_top (n:ℕ) :
-    (2+4*trailWord (n+1)) >>> (3*n+1) = 13 := by
+private lemma trail_input_top (n:ℕ) :
+    (2+4*trailWord (n+1)) >>> (3*n+1)=13 := by
   induction n with
   | zero => decide
   | succ n ih =>
     let v := 2+4*trailWord (n+1)
     let k := 3*n
-    have h₁ : (2+4*trailWord (n+1+1))/8 = v+1 := by
+    have h₁ : (2+4*trailWord (n+1+1))/8=v+1 := by
       rw [trailWord]
       dsimp [v]
       omega
-    have h₂ : (v+1)/2 = v/2 := by dsimp [v]; omega
-    rw [shiftRight_eq_div_pow] at ih ⊢
-    change v/2^(k+1) = 13 at ih
-    rw [show 3*(n+1)+1 = 3+(k+1) by dsimp [k]; omega, pow_add,
-      ← Nat.div_div_eq_div_mul, show (2:ℕ)^3 = 8 by decide, h₁,
+    have h₂ : (v+1)/2=v/2 := by dsimp [v]; omega
+    rw [shr_div] at ih ⊢
+    change v/2^(k+1)=13 at ih
+    rw [show 3*(n+1)+1=3+(k+1) by dsimp [k]; omega,pow_add,
+      ← Nat.div_div_eq_div_mul, show (2:ℕ)^3=8 by decide, h₁,
       pow_succ', ← Nat.div_div_eq_div_mul, h₂,
       Nat.div_div_eq_div_mul, ← pow_succ']
     exact ih
 
-private theorem top_shift_unique {u a b:ℕ}
-    (ha : 8 ≤ u >>> a ∧ u >>> a < 16)
-    (hb : 8 ≤ u >>> b ∧ u >>> b < 16) : a = b := by
-  wlog h : a ≤ b generalizing a b
+private lemma top_shift_unique {u a b:ℕ}
+    (ha : 8≤u >>> a ∧ u >>> a<16)
+    (hb : 8≤u >>> b ∧ u >>> b<16) : a=b := by
+  wlog h : a≤b generalizing a b
   · exact (this hb ha (by omega)).symm
   by_contra! hn
-  rw [shiftRight_eq_div_pow] at ha hb
-  have hlo : 8*2^b ≤ u := (Nat.le_div_iff_mul_le (by positivity)).mp hb.1
-  have hhi : u < 16*2^a := (Nat.div_lt_iff_lt_mul (by positivity)).mp ha.2
-  have hp : 2*2^a ≤ (2:ℕ)^b := by
+  rw [shr_div] at ha hb
+  have hlo : 8*2^b≤u := (Nat.le_div_iff_mul_le (by positivity)).mp hb.1
+  have hhi : u<16*2^a := (Nat.div_lt_iff_lt_mul (by positivity)).mp ha.2
+  have hp : 2*2^a≤(2:ℕ)^b := by
     rw [mul_comm, ← pow_succ]
     exact pow2_mono (by omega)
   omega
 
 /-- After six steps 71 avoids the trail family. -/
 theorem excludes_trail_inputs {i:ℕ} (hi : 6 ≤ i) (n:ℕ) :
-    W i ≠ 2+4*trailWord (n+1) := by
+    W i≠2+4*trailWord (n+1) := by
   intro h
   have ht := trail_input_top n
   rw [← h] at ht
   have hc := topFour_class hi
-  have h₀ : 8 ≤ W i >>> (F i-2) ∧ W i >>> (F i-2) < 16 := by
-    change 8 ≤ topFour i ∧ topFour i < 16
+  have h₀ : 8≤W i >>> (F i-2) ∧ W i >>> (F i-2)<16 := by
+    change 8≤topFour i ∧ topFour i<16
     omega
-  have h₁ : 8 ≤ W i >>> (3*n+1) ∧ W i >>> (3*n+1) < 16 := by
+  have h₁ : 8≤W i >>> (3*n+1) ∧ W i >>> (3*n+1)<16 := by
     rw [ht]
     decide
   have he := top_shift_unique h₀ h₁
-  have he' : topFour i = 13 := by rw [topFour, he, ht]
+  have he' : topFour i=13 := by rw [topFour,he,ht]
   omega
 
-private theorem linear_lt_pow {u e:ℕ} (h : u < 2^e) : Λ u < 2^e := by
-  have hr (k:ℕ) : u >>> k < 2^e := by
-    rw [shiftRight_eq_div_pow]
+private lemma linear_lt_pow {u e:ℕ} (h : u<2^e) : Λ u<2^e := by
+  have hr (k:ℕ) : u >>> k<2^e := by
+    rw [shr_div]
     exact (Nat.div_le_self _ _).trans_lt h
   exact xor_lt_two_pow (xor_lt_two_pow h (hr 1)) (hr (1+1))
 
-theorem word_width (i:ℕ) : W i < 2^(F i+2) := by
+theorem word_width (i:ℕ) : W i<2^(F i+2) := by
   induction i with
   | zero => decide
   | succ i ih =>
     rw [wordAt_succ, wordStep, fastCount]
     have hl := linear_lt_pow ih
     split <;> rename_i h
-    · have hshift : 2*Λ (W i) < 2^(F i+1+2) := by
-        rw [show F i+1+2 = F i+2+1 by omega, pow_succ]
+    · have hshift : 2*Λ (W i)<2^(F i+1+2) := by
+        rw [show F i+1+2=F i+2+1 by omega,pow_succ]
         omega
       exact xor_lt_two_pow hshift
-        (lt_of_lt_of_le (by decide : (2:ℕ) < 2^2)
+        (lt_of_lt_of_le (by decide : (2:ℕ)<2^2)
           (pow2_mono (by omega)))
     · simpa [h] using hl
 
-theorem next_fast (i:ℕ) : ∃ j < 2*(F i+1), W (i+j)%4 = 2 := by
+theorem next_fast (i:ℕ) : ∃ j<2*(F i+1), W (i+j)%4=2 := by
   let e := log 2 (F i+1)+1
-  have hlow : F i+1 < 2^e :=
-    lt_pow_succ_log_self (by decide) _
-  have hhigh : 2^e ≤ 2*(F i+1) := by
+  have hlow : F i+1<2^e :=
+    lt_pow_log (by decide) _
+  have hhigh : 2^e≤2*(F i+1) := by
     dsimp [e]
     rw [pow_succ]
-    have h := pow_log_le_self 2 (by omega : F i+1 ≠ 0)
+    have h := pow_log_le_self 2 (by omega : F i+1≠0)
     omega
   obtain ⟨j, hj, hfast⟩ := fast_within_period
     ((word_width i).trans_le (pow2_mono (by omega :
-      F i+2 ≤ 2^e)))
+      F i+2≤2^e)))
   exact ⟨j, hj.trans_le hhigh, hfast⟩
 
 /-! The phase counts below use the public Lean derivation at
 https://github.com/collatzgraph/collatzgraph/issues/202#issuecomment-7511301536. -/
 
-private theorem count_succ (f : ℕ → ℕ) (n:ℕ) (k:ℕ) :
-    oddCount f n (k+1) = n%2+oddCount f (f n) k := by
+private lemma count_succ (f : ℕ → ℕ) (n:ℕ) (k:ℕ) :
+    oddCount f n (k+1)=n%2+oddCount f (f n) k := by
   induction k with
   | zero => simp [oddCount]
   | succ k ih =>
-    simp only [oddCount, iterate_succ_apply] at ih ⊢
+    simp only [oddCount,iter_succ] at ih ⊢
     omega
 
 private def symCount : ℕ → ℕ × ℕ → ℕ
   | 0, _ => 0
   | k+1, p => p.1%2+symCount k (symStep p)
 
-private theorem affine_count (k:ℕ) (p : ℕ × ℕ) (u:ℕ)
-    (hv : symValid k p = true) :
-    oddCount CL7 (p.1 ^^^ clMul p.2 u) k = symCount k p := by
+private lemma affine_count (k:ℕ) (p : ℕ × ℕ) (u:ℕ)
+    (hv : symValid k p=true) :
+    oddCount CL7 (p.1 ^^^ clMul p.2 u) k=symCount k p := by
   induction k generalizing p with
   | zero => rfl
   | succ k ih =>
     rcases p with ⟨a,b⟩
     simp only [symValid, Bool.and_eq_true, beq_iff_eq] at hv
-    have hpar : (a ^^^ clMul b u)%2 = a%2 := by
+    have hpar : (a ^^^ clMul b u)%2=a%2 := by
       rw [mod_two_xor, clMul_even_mod_two b u hv.1]
       rcases mod_two_eq_zero_or_one a with h | h <;> simp [h]
     rw [count_succ]
     rw [hpar, CL7_affine a b u hv.1, ih _ hv.2]
     rfl
 
-private theorem class_count (c m r k b:ℕ) (hr : r < 4)
-    (hv : symValid k (c ^^^ clMul m (expand4 r), 256*m) = true) :
+private lemma class_count (c m r k b:ℕ) (hr : r<4)
+    (hv : symValid k (c ^^^ clMul m (expand4 r), 256*m)=true) :
     oddCount CL7 (c ^^^ clMul m (expand4 (r+4*b))) k =
       symCount k (c ^^^ clMul m (expand4 r), 256*m) := by
   rw [← xor_eq_add_of_lt_four hr, expand4_xor, expand4_four_mul, clMul_xor_right,
@@ -555,12 +568,12 @@ theorem block_count (x : State × ℕ) :
     oddCount CL7 (lift x) (step3Steps x)+stateOffset x.1 =
       4+stateOffset (step3 x).1 := by
   rcases x with ⟨s,a⟩
-  rw [show a = a%4+4*(a/4) by omega]
-  generalize a/4 = b
-  generalize hr : a%4 = r
-  have hr' : r < 4 := by omega
-  have h2 : (r+4*b)%2 = r%2 := by omega
-  have h4 : (r+4*b)%4 = r := by omega
+  rw [show a=a%4+4*(a/4) by omega]
+  generalize a/4=b
+  generalize hr : a%4=r
+  have hr' : r<4 := by omega
+  have h2 : (r+4*b)%2=r%2 := by omega
+  have h4 : (r+4*b)%4=r := by omega
   interval_cases r <;> cases s <;>
     simp only [step3Steps, step3, lift, h2, h4, stateOffset,
       Nat.reduceMod, Nat.reduceEqDiff, ite_true, ite_false] <;>
@@ -568,151 +581,153 @@ theorem block_count (x : State × ℕ) :
 
 def blockState (i:ℕ) : State × ℕ := step3^[i] (.s0, 1)
 
+open Collatz.P.S0102Aux renaming blockState → B₇
+
 def shortCount : ℕ → ℕ
   | 0 => 0
-  | i+1 => shortCount i+if step3Steps (blockState i) = 4 then 1 else 0
+  | i+1 => shortCount i+if step3Steps (B₇ i)=4 then 1 else 0
 
 def blockTime : ℕ → ℕ
   | 0 => 3
-  | i+1 => blockTime i+step3Steps (blockState i)
+  | i+1 => blockTime i+step3Steps (B₇ i)
 
 local notation "T₇" => blockTime
 
-private theorem step_length (x : State × ℕ) : step3Steps x = 4 ∨ step3Steps x = 8 := by
+private lemma step_length (x : State × ℕ) : step3Steps x=4 ∨ step3Steps x=8 := by
   rcases x with ⟨s,a⟩
   cases s with
   | s0 =>
-    by_cases ha : a%2 = 1
+    by_cases ha : a%2=1
     · exact Or.inl (by simp [step3Steps, ha])
     · exact Or.inr (by simp [step3Steps, ha])
   | s1 => exact Or.inr rfl
   | s2 => exact Or.inr rfl
 
-theorem time_identity (i:ℕ) : T₇ i+4*shortCount i = 3+8*i := by
+theorem time_identity (i:ℕ) : T₇ i+4*shortCount i=3+8*i := by
   induction i with
   | zero => rfl
   | succ i ih =>
     simp only [blockTime, shortCount]
-    rcases step_length (blockState i) with h | h <;> (simp [h]; omega)
+    rcases step_length (B₇ i) with h | h <;> (simp [h]; omega)
 
-theorem reaches_block (i:ℕ) : CL7^[T₇ i] 71 = lift (blockState i) := by
+theorem reaches_block (i:ℕ) : CL7^[T₇ i] 71=lift (B₇ i) := by
   induction i with
   | zero =>
-    change CL7^[3] 71 = 10 ^^^ clMul 175 (expand4 1)
+    change CL7^[3] 71=10 ^^^ clMul 175 (expand4 1)
     rw [clMul_expand4_1]
     decide
   | succ i ih =>
-    rw [blockTime, Nat.add_comm, iterate_add_apply, ih, lift_step3]
-    change lift (step3 (step3^[i] (.s0, 1))) = lift (step3^[i+1] (.s0, 1))
-    rw [iterate_succ_apply']
+    rw [blockTime,add_comm,iter_add,ih,lift_step3]
+    change lift (step3 (step3^[i] (.s0,1)))=lift (step3^[i+1] (.s0,1))
+    rw [iter_succ']
 
-private theorem count_add (n t k:ℕ) :
-    oddCount CL7 n (t+k) = oddCount CL7 n t+oddCount CL7 (CL7^[t] n) k := by
+private lemma count_add (n t k:ℕ) :
+    oddCount CL7 n (t+k)=oddCount CL7 n t+oddCount CL7 (CL7^[t] n) k := by
   induction k with
   | zero => simp [oddCount]
   | succ k ih =>
-    rw [Nat.add_succ, oddCount, ih, oddCount, Nat.add_comm t k, iterate_add_apply]
+    rw [Nat.add_succ,oddCount,ih,oddCount,add_comm t k,iter_add]
     omega
 
 theorem odd_identity (i:ℕ) :
-    O (T₇ i) = 2+4*i+stateOffset (blockState i).1 := by
+    O (T₇ i)=2+4*i+stateOffset (B₇ i).1 := by
   induction i with
   | zero => decide
   | succ i ih =>
     rw [blockTime, count_add, reaches_block, ih]
-    have h := block_count (blockState i)
-    have hs : blockState (i+1) = step3 (blockState i) := iterate_succ_apply' ..
+    have h := block_count (B₇ i)
+    have hs : B₇ (i+1)=step3 (B₇ i) := iter_succ' ..
     rw [hs]
     omega
 
-private theorem fast_test_proj (x : State × ℕ) :
-    pack (proj x)%4 = 2 ↔ step3Steps x = 4 := by
+private lemma fast_test_proj (x : State × ℕ) :
+    pack (proj x)%4=2 ↔ step3Steps x=4 := by
   rcases x with ⟨s, a⟩
   cases s <;> simp only [proj, pack_eq, step3Steps, Bool.false_eq_true,
     ↓reduceIte, zero_add] <;> (try split_ifs) <;> omega
 
-private theorem fast_test (i:ℕ) :
-    W i%4 = 2 ↔ step3Steps (blockState i) = 4 := by
-  have h := fast_test_proj (blockState i)
-  rw [blockState, proj_step3_iter] at h
-  simpa only [wordAt, proj, blockState] using h
+private lemma fast_test (i:ℕ) :
+    W i%4=2 ↔ step3Steps (B₇ i)=4 := by
+  have h := fast_test_proj (B₇ i)
+  rw [B₇,proj_step3_iter] at h
+  simpa only [wordAt,proj,B₇] using h
 
-theorem fastCount_eq_shortCount (i:ℕ) : F i = shortCount i := by
+theorem fastCount_eq_shortCount (i:ℕ) : F i=shortCount i := by
   induction i with
   | zero => rfl
   | succ i ih => simp only [fastCount, shortCount, ih, fast_test]
 
-private theorem locate_block {k:ℕ} (hk : 3 ≤ k) :
-    ∃ i, T₇ i ≤ k ∧ k < T₇ (i+1) := by
-  have hlow (i:ℕ) : i ≤ T₇ i := by
+private lemma locate_block {k:ℕ} (hk : 3≤k) :
+    ∃ i, T₇ i≤k ∧ k<T₇ (i+1) := by
+  have hlow (i:ℕ) : i≤T₇ i := by
     induction i with
     | zero => simp [blockTime]
     | succ i ih =>
-      rcases step_length (blockState i) with h | h <;> rw [blockTime,h] <;> omega
-  have hex : ∃ j, k < T₇ (j+1) := ⟨k, by have := hlow (k+1); omega⟩
+      rcases step_length (B₇ i) with h | h <;> rw [blockTime,h] <;> omega
+  have hex : ∃ j,k<T₇ (j+1) := ⟨k,by have := hlow (k+1); omega⟩
   refine ⟨Nat.find hex, ?_, Nat.find_spec hex⟩
   cases h : Nat.find hex with
   | zero => exact hk
   | succ n =>
-    exact not_lt.mp (Nat.find_min hex (show n < Nat.find hex by omega))
+    exact not_lt.mp (Nat.find_min hex (show n<Nat.find hex by omega))
 
-private theorem blockTime_mono : Monotone T₇ := by
+private lemma blockTime_mono : Monotone T₇ := by
   apply monotone_nat_of_le_succ
   intro t
   rw [blockTime]
   exact Nat.le_add_right _ _
 
-private theorem density_inside_block {k i:ℕ} (hi : T₇ i ≤ k)
-    (hj : k < T₇ (i+1)) (hs : 2*i+21 ≤ 11*F i) :
-    11*k ≤ 20*O k := by
+private lemma density_inside_block {k i:ℕ} (hi : T₇ i≤k)
+    (hj : k<T₇ (i+1)) (hs : 2*i+21≤11*F i) :
+    11*k≤20*O k := by
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   have ho := odd_identity i
-  have hlen := step_length (blockState i)
+  have hlen := step_length (B₇ i)
   rw [blockTime] at hj
   have hc := count_add 71 (T₇ i) (k-T₇ i)
-  rw [show T₇ i+(k-T₇ i) = k by omega] at hc
+  rw [show T₇ i+(k-T₇ i)=k by omega] at hc
   omega
 
 theorem density_of_eventual_fastCount
-    (h : ∃ I : ℕ, ∀ i ≥ I, 2*i+21 ≤ 11*F i) : Collatz.S.S0102 := by
+    (h : ∃ I : ℕ, ∀ i≥I, 2*i+21≤11*F i) : S0102 := by
   obtain ⟨I, hI⟩ := h
   refine ⟨T₇ I, fun k hk => ?_⟩
-  have hthree : 3 ≤ k := le_trans (blockTime_mono (Nat.zero_le I)) hk
+  have hthree : 3≤k := le_trans (blockTime_mono (Nat.zero_le I)) hk
   obtain ⟨i, hi, hj⟩ := locate_block hthree
   have hii : I ≤ i := by
     by_contra! hlt
     exact (Nat.not_le_of_lt hj) ((blockTime_mono (Nat.succ_le_of_lt hlt)).trans hk)
   exact density_inside_block hi hj (hI i hii)
 
-private theorem fastCount_lipschitz (i j:ℕ) :
-    F (i+j) ≤ F i+j := by
+private lemma fastCount_lipschitz (i j:ℕ) :
+    F (i+j)≤F i+j := by
   induction j with
   | zero => simp
   | succ j ih =>
     rw [Nat.add_succ, fastCount]
     split <;> omega
 
-theorem interpolate_fastCount {a i b:ℕ} (hi : a ≤ i) (hj : i ≤ b)
-    (h : 2*b+21 ≤ 9*F a+2*F b) :
-    2*i+21 ≤ 11*F i := by
+theorem interpolate_fastCount {a i b:ℕ} (hi : a ≤ i) (hj : i≤b)
+    (h : 2*b+21≤9*F a+2*F b) :
+    2*i+21≤11*F i := by
   have hleft := fastCount_mono hi
   have hright := fastCount_lipschitz i (b-i)
-  rw [show i+(b-i) = b by omega] at hright
+  rw [show i+(b-i)=b by omega] at hright
   omega
 
 /-- One checkpoint per doubling. -/
 theorem density_of_dyadic_fastCount
-    (h : ∃ E : ℕ, ∀ e ≥ E, 4*2^e+25 ≤ 13*F (2^e)) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, 4*2^e+25≤13*F (2^e)) : S0102 := by
   obtain ⟨E, hE⟩ := h
   refine density_of_eventual_fastCount ⟨2^E, fun i hi => ?_⟩
   let e := log 2 i
-  have hpos : 0 < i := (by positivity : 0 < (2:ℕ)^E).trans_le hi
+  have hpos : 0 < i := (by positivity : 0<(2:ℕ)^E).trans_le hi
   have hlo : 2^e ≤ i := pow_log_le_self _ hpos.ne'
-  have hhi : i < 2^(e+1) := lt_pow_succ_log_self (by decide) _
-  have hge : E ≤ e := by
+  have hhi : i<2^(e+1) := lt_pow_log (by decide) _
+  have hge : E≤e := by
     by_contra! hlt
-    have := pow2_mono (show e+1 ≤ E by omega)
+    have := pow2_mono (show e+1≤E by omega)
     omega
   have ha := hE e hge
   have hb := hE (e+1) (by omega)
@@ -722,53 +737,55 @@ theorem density_of_dyadic_fastCount
 
 /-- A second checkpoint lowers the threshold to 1/4. -/
 theorem density_of_quarter_checkpoints
-    (h : ∃ E : ℕ, ∀ e ≥ E, let n := 2^e
-      2*n+8 ≤ 4*F (2*n) ∧ 3*n+8 ≤ 4*F (3*n)) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, let n := 2^e
+      2*n+8≤4*F (2*n) ∧ 3*n+8≤4*F (3*n)) : S0102 := by
   obtain ⟨E, hE⟩ := h
   refine density_of_eventual_fastCount ⟨2^(E+1), fun i hi => ?_⟩
   let d := log 2 i
-  have hpos : 0 < i := (by positivity : 0 < (2:ℕ)^(E+1)).trans_le hi
+  have hpos : 0 < i := (by positivity : 0<(2:ℕ)^(E+1)).trans_le hi
   have hlo : 2^d ≤ i := pow_log_le_self 2 hpos.ne'
-  have hhi : i < 2^(d+1) := lt_pow_succ_log_self (by decide) _
-  have hd : E+1 ≤ d := by
+  have hhi : i<2^(d+1) := lt_pow_log (by decide) _
+  have hd : E+1≤d := by
     by_contra! hlt
-    have := pow2_mono (show d+1 ≤ E+1 by omega)
+    have := pow2_mono (show d+1≤E+1 by omega)
     omega
   let n := (2:ℕ)^(d-1)
-  have hd' : 2^d = 2*n := by
-    change 2^d = 2*2^(d-1)
-    conv_lhs => rw [show d = (d-1)+1 by omega, pow_succ']
+  have hd' : 2^d=2*n := by
+    change 2^d=2*2^(d-1)
+    conv_lhs => rw [show d=(d-1)+1 by omega,pow_succ']
   obtain ⟨ha, hb⟩ := hE (d-1) (by omega)
   have hc := (hE d (by omega)).1
-  change 2*n+8 ≤ 4*F (2*n) at ha
-  change 3*n+8 ≤ 4*F (3*n) at hb
+  change 2*n+8≤4*F (2*n) at ha
+  change 3*n+8≤4*F (3*n) at hb
   rw [pow_succ', hd'] at hhi
   rw [hd'] at hlo hc
-  by_cases hmid : i ≤ 3*n
+  by_cases hmid : i≤3*n
   · exact interpolate_fastCount hlo hmid (by omega)
   · exact interpolate_fastCount (show 3*n ≤ i by omega) (Nat.le_of_lt hhi) (by omega)
 
 /-- Toggle the last bit to encode a fast step as appending one. -/
 def prefixWord (i:ℕ) : ℕ := W i ^^^ 1
 
-private theorem prefixWord_step (i:ℕ) :
-    prefixWord (i+1) >>> (F (i+1)-F i) = Λ (prefixWord i) := by
-  unfold prefixWord
+open Collatz.P.S0102Aux renaming prefixWord → U₇
+
+private lemma prefixWord_step (i:ℕ) :
+    U₇ (i+1) >>> (F (i+1)-F i)=Λ (U₇ i) := by
+  unfold U₇
   rw [wordAt_succ, fastCount]
-  by_cases h : W i%4 = 2
+  by_cases h : W i%4=2
   · rw [ite_eq_left h, fast_as_linear h]
-    have hxor : W i ^^^ 1 = W i+1 := by
-      have he : W i = 2*(W i/2) := by omega
-      conv_lhs => rw [he, S0018Aux.xor_comm, one_xor_two_mul]
+    have hxor : W i ^^^ 1=W i+1 := by
+      have he : W i=2*(W i/2) := by omega
+      conv_lhs => rw [he,xor_comm₇,one_xor_two_mul]
       omega
     rw [hxor, xor_shift_right, linear_shift]
-    simp [shiftRight_eq_div_pow]
+    simp [shr_div]
   · rw [wordStep, ite_eq_right h, ite_eq_right h, linear_xor]
-    simp [show Λ 1 = 1 by decide]
+    simp [show Λ 1=1 by decide]
 
 /-- Old bits evolve linearly. -/
 theorem prefix_transport (i j:ℕ) :
-    prefixWord (i+j) >>> (F (i+j)-F i) = Λ^[j] (prefixWord i) := by
+    U₇ (i+j) >>> (F (i+j)-F i)=Λ^[j] (U₇ i) := by
   induction j with
   | zero => simp
   | succ j ih =>
@@ -777,61 +794,61 @@ theorem prefix_transport (i j:ℕ) :
     rw [Nat.add_succ, show F (i+j+1)-F i =
       (F (i+j+1)-F (i+j))+(F (i+j)-F i) by omega]
     rw [shiftRight_add, prefixWord_step, linear_shift, ih,
-      iterate_succ_apply']
+      iter_succ']
 
-private theorem dyadic_width (e:ℕ) (he : 2 ≤ e) (i:ℕ) (hi : i ≤ 2^e) :
-    prefixWord i < 2^(2^e) := by
+private lemma dyadic_width (e:ℕ) (he : 2≤e) (i:ℕ) (hi : i≤2^e) :
+    U₇ i<2^(2^e) := by
   let n := (2:ℕ)^e
-  have hn : 4 ≤ n := pow2_mono he
+  have hn : 4≤n := pow2_mono he
   have hf := fastCount_lipschitz 4 (n-4)
-  rw [show 4+(n-4) = n by omega, show F 4 = 1 by decide +kernel] at hf
-  have hm : F i ≤ F n := fastCount_mono hi
-  have hw : W i < 2^n := (word_width i).trans_le
+  rw [show 4+(n-4)=n by omega,show F 4=1 by decide +kernel] at hf
+  have hm : F i≤F n := fastCount_mono hi
+  have hw : W i<2^n := (word_width i).trans_le
     (pow2_mono (by omega))
   exact xor_lt_two_pow hw (Nat.one_lt_two_pow (by omega))
 
 /-- Nested prefixes from time four onward. -/
-theorem dyadic_word_prefix (e:ℕ) (he : 2 ≤ e) :
-    prefixWord (2^(e+1)) >>> (F (2^(e+1))-F (2^e)) = prefixWord (2^e) := by
+theorem dyadic_word_prefix (e:ℕ) (he : 2≤e) :
+    U₇ (2^(e+1)) >>> (F (2^(e+1))-F (2^e))=U₇ (2^e) := by
   let n := (2:ℕ)^e
-  rw [show (2:ℕ)^(e+1) = n+n by dsimp [n]; rw [pow_succ]; omega, prefix_transport]
+  rw [show (2:ℕ)^(e+1)=n+n by dsimp [n]; rw [pow_succ]; omega,prefix_transport]
   exact linear_period (dyadic_width e he n le_rfl)
 
-private theorem iter_shift (i v d:ℕ) :
-    (Λ^[i] v) >>> d = Λ^[i] (v >>> d) := by
+private lemma iter_shift (i v d:ℕ) :
+    (Λ^[i] v) >>> d=Λ^[i] (v >>> d) := by
   induction i with
   | zero => rfl
-  | succ i ih => rw [iterate_succ_apply', linear_shift, ih,
-      iterate_succ_apply']
+  | succ i ih => rw [iter_succ',linear_shift,ih,
+      iter_succ']
 
 /-- A dyadic endpoint encodes all earlier words. -/
-theorem read_dyadic_word {e i:ℕ} (he : 2 ≤ e) (hi : i ≤ 2^e) :
-    (Λ^[i] (prefixWord (2^e))) >>> (F (2^e)-F i) = prefixWord i := by
-  have hn : i+(2^e-i) = 2^e := by omega
+theorem read_dyadic_word {e i:ℕ} (he : 2≤e) (hi : i≤2^e) :
+    (Λ^[i] (U₇ (2^e))) >>> (F (2^e)-F i)=U₇ i := by
+  have hn : i+(2^e-i)=2^e := by omega
   have ht := prefix_transport i (2^e-i)
   rw [hn] at ht
-  rw [iter_shift, ht, ← iterate_add_apply, hn]
+  rw [iter_shift,ht,← iter_add,hn]
   exact linear_period (dyadic_width e he i hi)
 
-private theorem prefix_fast_test (i:ℕ) : W i%4 = 2 ↔ prefixWord i%4 = 3 := by
-  unfold prefixWord
-  rw [show 4 = 2^2 by decide, xor_mod_two_pow]
-  generalize hr : W i%2^2 = r
-  have hlt : r < 4 := hr ▸ mod_lt _ (by decide)
+private lemma prefix_fast_test (i:ℕ) : W i%4=2 ↔ U₇ i%4=3 := by
+  unfold U₇
+  rw [show 4=2^2 by decide,xor_mod]
+  generalize hr : W i%2^2=r
+  have hlt : r<4 := hr ▸ mod_lt _ (by decide)
   interval_cases r <;> decide
 
 /-- A short block corresponds to a shifted binary 11. -/
-theorem fast_test_dyadic_word {i e:ℕ} (he : 2 ≤ e) (hi : i ≤ 2^e) :
-    step3Steps (blockState i) = 4 ↔
-      ((Λ^[i] (prefixWord (2^e))) >>> (F (2^e)-F i))%4 = 3 := by
+theorem fast_test_dyadic_word {i e:ℕ} (he : 2≤e) (hi : i≤2^e) :
+    step3Steps (B₇ i)=4 ↔
+      ((Λ^[i] (U₇ (2^e))) >>> (F (2^e)-F i))%4=3 := by
   rw [read_dyadic_word he hi, ← fast_test, prefix_fast_test]
 
 def rankWord (e m:ℕ) : ℕ :=
-  prefixWord (2^e) >>> (F (2^e)-m)
+  U₇ (2^e) >>> (F (2^e)-m)
 
-theorem rankWord_stable {e m:ℕ} (he : 2 ≤ e) (hm : m ≤ F (2^e)) :
-    rankWord (e+1) m = rankWord e m := by
-  have hf : F (2^e) ≤ F (2^(e+1)) :=
+theorem rankWord_stable {e m:ℕ} (he : 2≤e) (hm : m≤F (2^e)) :
+    rankWord (e+1) m=rankWord e m := by
+  have hf : F (2^e)≤F (2^(e+1)) :=
     fastCount_mono (pow2_mono (Nat.le_succ e))
   unfold rankWord
   rw [show F (2^(e+1))-m =
@@ -839,78 +856,50 @@ theorem rankWord_stable {e m:ℕ} (he : 2 ≤ e) (hm : m ≤ F (2^e)) :
     shiftRight_add, dyadic_word_prefix e he]
 
 /-- A schedule of marked pairs may skip earlier visits. -/
-theorem rank_of_linear_schedule {e m:ℕ} (he : 2 ≤ e) (hm : m ≤ F (2^e))
+theorem rank_of_linear_schedule {e m:ℕ} (he : 2≤e) (hm : m≤F (2^e))
     (t : ℕ → ℕ) (ht : StrictMono t)
-    (marks : ∀ r < m, ((Λ^[t r] (rankWord e m)) >>> (m-r))%4 = 3) :
-    m ≤ F (t m) := by
-  by_cases hend : 2^e ≤ t m
+    (marks : ∀ r<m,((Λ^[t r] (rankWord e m)) >>> (m-r))%4=3) :
+    m≤F (t m) := by
+  by_cases hend : 2^e≤t m
   · exact hm.trans (fastCount_mono hend)
-  have reach (r:ℕ) (hr : r ≤ m) : r ≤ F (t r) := by
+  have reach (r:ℕ) (hr : r≤m) : r≤F (t r) := by
     induction r with
     | zero => omega
     | succ r ih =>
-      have hlt : r < m := hr
+      have hlt : r<m := hr
       have hnow := ih hlt.le
-      have hstep : t r+1 ≤ t (r+1) := ht (Nat.lt_succ_self r)
+      have hstep : t r+1≤t (r+1) := ht (Nat.lt_succ_self r)
       have hafter := fastCount_mono hstep
-      by_cases heq : F (t r) = r
+      by_cases heq : F (t r)=r
       · have hmark := marks r hlt
-        have htime : t r ≤ 2^e := (ht.monotone hlt.le).trans (by omega)
+        have htime : t r≤2^e := (ht.monotone hlt.le).trans (by omega)
         rw [rankWord, ← iter_shift, ← shiftRight_add,
-          show F (2^e)-m+(m-r) = F (2^e)-F (t r) by omega,
+          show F (2^e)-m+(m-r)=F (2^e)-F (t r) by omega,
           read_dyadic_word he htime] at hmark
         have hfast := (prefix_fast_test (t r)).mpr hmark
         rw [fastCount, ite_eq_left hfast] at hafter
         omega
-      · exact (show r+1 ≤ F (t r) by omega).trans
+      · exact (show r+1≤F (t r) by omega).trans
           (fastCount_mono (ht.monotone (Nat.le_succ r)))
   exact reach m le_rfl
 
 theorem density_of_rank_deadlines
-    (h : ∃ M : ℕ, ∀ m ≥ M, ∃ t, m+1 ≤ F t ∧ 2*t+19 ≤ 11*m) :
-    Collatz.S.S0102 := by
+    (h : ∃ M : ℕ, ∀ m≥M, ∃ t, m+1≤F t ∧ 2*t+19≤11*m) :
+    S0102 := by
   obtain ⟨M, hM⟩ := h
   obtain ⟨T,hT,_⟩ := hM M le_rfl
   refine density_of_eventual_fastCount ⟨T, fun i hi => ?_⟩
   have hm : M≤F i := (Nat.le_succ M).trans (hT.trans (fastCount_mono hi))
   obtain ⟨t, hr, htime⟩ := hM (F i) hm
-  have hlt : i < t := by
+  have hlt : i<t := by
     by_contra! hle
     have := fastCount_mono hle
     omega
   omega
 
-private def countedStep (x : ℕ × ℕ) : ℕ × ℕ :=
-  (wordStep x.1, x.2+if x.1%4 = 2 then 1 else 0)
-
-private def runBlocks : ℕ → ℕ × ℕ → ℕ × ℕ
-  | 0, x => x
-  | n+1, x => runBlocks n (countedStep x)
-
-private theorem runBlocks_spec (n i:ℕ) :
-    runBlocks n (W i, F i) = (W (i+n), F (i+n)) := by
-  induction n generalizing i with
-  | zero => simp [runBlocks]
-  | succ n ih =>
-    have hs : countedStep (W i, F i) = (W (i+1), F (i+1)) := by
-      rw [wordAt_succ, fastCount]; rfl
-    rw [runBlocks, hs, ih, Nat.add_right_comm i 1 n]
-    rfl
-
-private theorem count_at (n:ℕ) : (runBlocks n (2, 0)).2 = F n := by
-  simpa only [Nat.zero_add, show W 0 = 2 by decide, show F 0 = 0 by rfl]
-    using congrArg Prod.snd (runBlocks_spec n 0)
-
-set_option maxRecDepth 32768 in
-set_option maxHeartbeats 2000000 in
-private theorem initial_checkpoints (e:ℕ) (hlo : 5 ≤ e) (hhi : e ≤ 13) :
-    4*2^e+25 ≤ 13*F (2^e) := by
-  rw [← count_at]
-  interval_cases e <;> decide +kernel
-
 /-- A prefix reserve pays for later raw steps. -/
-theorem density_from_accumulated_count {n k:ℕ} (hstart : T₇ n ≤ k)
-    (hbudget : k+60 ≤ 40*F n) : 11*k ≤ 20*O k := by
+theorem density_from_accumulated_count {n k:ℕ} (hstart : T₇ n≤k)
+    (hbudget : k+60≤40*F n) : 11*k≤20*O k := by
   obtain ⟨i, hi, hj⟩ := locate_block ((blockTime_mono (Nat.zero_le n)).trans hstart)
   have hni : n ≤ i := by
     by_contra! hlt
@@ -919,15 +908,11 @@ theorem density_from_accumulated_count {n k:ℕ} (hstart : T₇ n ≤ k)
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   have ho := odd_identity i
-  have hlen := step_length (blockState i)
+  have hlen := step_length (B₇ i)
   rw [blockTime] at hj
   have hc := count_add 71 (T₇ i) (k-T₇ i)
-  rw [show T₇ i+(k-T₇ i) = k by omega] at hc
+  rw [show T₇ i+(k-T₇ i)=k by omega] at hc
   omega
-
-private theorem fast_count_8192 : F 8192 = 2749 := by
-  rw [← count_at]
-  set_option maxRecDepth 32768 in decide +kernel
 
 /-! Boundary polynomial (1+x)u+x. A short step trades x for P=1+x+x². -/
 
@@ -935,121 +920,121 @@ private def adjacent (u:ℕ) : ℕ := u ^^^ (2*u)
 
 def boundaryWord (u:ℕ) : ℕ := adjacent u ^^^ 2
 
-private theorem adjacent_xor (a b:ℕ) :
-    adjacent (a ^^^ b) = adjacent a ^^^ adjacent b := by
+private lemma adjacent_xor (a b:ℕ) :
+    adjacent (a ^^^ b)=adjacent a ^^^ adjacent b := by
   unfold adjacent
   rw [two_mul_xor, xor_four]
 
-private theorem adjacent_double (u:ℕ) : adjacent (2*u) = 2*adjacent u := by
+private lemma adjacent_double (u:ℕ) : adjacent (2*u)=2*adjacent u := by
   simp only [adjacent, two_mul_xor]
 
-private theorem boundary_xor (a b:ℕ) :
-    boundaryWord (a ^^^ b) = boundaryWord a ^^^ adjacent b := by
-  rw [boundaryWord, adjacent_xor, S0018Aux.xor_right_comm]
+private lemma boundary_xor (a b:ℕ) :
+    boundaryWord (a ^^^ b)=boundaryWord a ^^^ adjacent b := by
+  rw [boundaryWord,adjacent_xor,xor_right_comm₇]
   rfl
 
-private theorem adjacent_mul_seven (u:ℕ) : adjacent (P₇ u) = P₇ (adjacent u) := by
+private lemma adjacent_mul_seven (u:ℕ) : adjacent (P₇ u)=P₇ (adjacent u) := by
   simp only [adjacent, clMul_xor_right, clMul_two_mul_right]
 
-private theorem adjacent_four (u:ℕ) : adjacent (4*u) = 4*adjacent u := by
-  rw [show 4*u = 2*(2*u) by omega, adjacent_double, adjacent_double]
+private lemma adjacent_four (u:ℕ) : adjacent (4*u)=4*adjacent u := by
+  rw [show 4*u=2*(2*u) by omega,adjacent_double,adjacent_double]
   omega
 
-private theorem seven_four (u:ℕ) : P₇ (4*u) = 4*P₇ u := by
-  rw [show 4*u = 2*(2*u) by omega, clMul_two_mul_right, clMul_two_mul_right]
+private lemma seven_four (u:ℕ) : P₇ (4*u)=4*P₇ u := by
+  rw [show 4*u=2*(2*u) by omega,clMul_two_mul_right,clMul_two_mul_right]
   omega
 
-private theorem wordStep_split (r a:ℕ) (hr : r < 4) :
-    wordStep (r+4*a) = wordStep r ^^^
-      (if r = 2 then 2*P₇ a else P₇ a) := by
-  have hm : (r+4*a)%4 = r := by omega
+private lemma wordStep_split (r a:ℕ) (hr : r<4) :
+    wordStep (r+4*a)=wordStep r ^^^
+      (if r=2 then 2*P₇ a else P₇ a) := by
+  have hm : (r+4*a)%4=r := by omega
   unfold wordStep
   rw [hm, mod_eq_of_lt hr, ← xor_eq_add_of_lt_four hr, linear_xor, linear_four]
-  by_cases h : r = 2
-  · simp only [h, ↓reduceIte, two_mul_xor, S0018Aux.xor_right_comm (2*Λ 2)]
+  by_cases h : r=2
+  · simp only [h,↓reduceIte,two_mul_xor,xor_right_comm₇ (2*Λ 2)]
   · simp [h]
 
 /-- Replace x² by P on the high part, multiplying by x on a zero digit. -/
 def digitStep (v:ℕ) : ℕ :=
-  if v%4 = 0 then 2*P₇ (v/4) else P₇ (v/4) ^^^ (v%4)
+  if v%4=0 then 2*P₇ (v/4) else P₇ (v/4) ^^^ (v%4)
 
 local notation "δ" => digitStep
 
-private theorem digitStep_split (b a:ℕ) :
-    δ (b ^^^ (4*a)) = δ b ^^^
-      (if b%4 = 0 then 2*P₇ a else P₇ a) := by
-  have hm : (b ^^^ (4*a))%4 = b%4 := by
-    rw [show 4 = 2^2 by decide, xor_mod_two_pow, Nat.mul_mod_right, xor_zero]
-  have hd : (b ^^^ (4*a))/4 = b/4 ^^^ a := by
+private lemma digitStep_split (b a:ℕ) :
+    δ (b ^^^ (4*a))=δ b ^^^
+      (if b%4=0 then 2*P₇ a else P₇ a) := by
+  have hm : (b ^^^ (4*a))%4=b%4 := by
+    rw [show 4=2^2 by decide,xor_mod,Nat.mul_mod_right,xor_zero]
+  have hd : (b ^^^ (4*a))/4=b/4 ^^^ a := by
     have hs := xor_shift_right b (4*a) 2
-    simpa [shiftRight_eq_div_pow] using hs
+    simpa [shr_div] using hs
   simp only [digitStep, hm, hd, clMul_xor_right]
   split
   · exact two_mul_xor _ _
-  · exact S0018Aux.xor_right_comm _ _ _
+  · exact xor_right_comm₇ _ _ _
 
-theorem boundary_step (u:ℕ) : boundaryWord (wordStep u) = δ (boundaryWord u) := by
-  obtain ⟨r,a,hr,rfl⟩ : ∃ r a : ℕ, r < 4 ∧ u = r+4*a :=
+theorem boundary_step (u:ℕ) : boundaryWord (wordStep u)=δ (boundaryWord u) := by
+  obtain ⟨r,a,hr,rfl⟩ : ∃ r a : ℕ,r<4 ∧ u=r+4*a :=
     ⟨u%4,u/4,mod_lt _ (by decide),by omega⟩
-  have hs : boundaryWord (r+4*a) = boundaryWord r ^^^ (4*adjacent a) := by
+  have hs : boundaryWord (r+4*a)=boundaryWord r ^^^ (4*adjacent a) := by
     rw [← xor_eq_add_of_lt_four hr, boundary_xor, adjacent_four]
   rw [wordStep_split _ _ hr, boundary_xor, hs, digitStep_split]
-  have hb : boundaryWord r%4 = 0 ↔ r=2 := by interval_cases r <;> decide +kernel
+  have hb : boundaryWord r%4=0 ↔ r=2 := by interval_cases r <;> decide +kernel
   simp only [hb]
-  have hl : boundaryWord (wordStep r) = δ (boundaryWord r) := by
+  have hl : boundaryWord (wordStep r)=δ (boundaryWord r) := by
     interval_cases r <;> decide +kernel
   rw [hl]
   split <;> simp only [adjacent_double, adjacent_mul_seven]
 
-private theorem boundary_fast_iff (u:ℕ) : 4 ∣ boundaryWord u ↔ u%4 = 2 := by
-  obtain ⟨r,a,hr,rfl⟩ : ∃ r a : ℕ, r < 4 ∧ u = r+4*a :=
+private lemma boundary_fast_iff (u:ℕ) : 4 ∣ boundaryWord u ↔ u%4=2 := by
+  obtain ⟨r,a,hr,rfl⟩ : ∃ r a : ℕ,r<4 ∧ u=r+4*a :=
     ⟨u%4,u/4,mod_lt _ (by decide),by omega⟩
-  have hm : (r+4*a)%4 = r := by omega
-  rw [hm, ← xor_eq_add_of_lt_four hr, boundary_xor, adjacent_four, dvd_iff_mod_eq_zero,
-    show 4 = 2^2 by decide, xor_mod_two_pow]
-  simp only [show 2^2 = 4 by decide, Nat.mul_mod_right, xor_zero]
+  have hm : (r+4*a)%4=r := by omega
+  rw [hm,← xor_eq_add_of_lt_four hr,boundary_xor,adjacent_four,dvd_mod,
+    show 4=2^2 by decide,xor_mod]
+  simp only [show 2^2=4 by decide,Nat.mul_mod_right,xor_zero]
   interval_cases r <;> decide
 
-private theorem P_parity (a:ℕ) : P₇ a%2 = a%2 := by
+private lemma P_parity (a:ℕ) : P₇ a%2=a%2 := by
   rw [clMul_seven, mod_two_xor, mod_two_xor]
   rcases mod_two_eq_zero_or_one a with h | h <;>
-    simp [h, show 2*a%2 = 0 by omega, show 4*a%2 = 0 by omega]
+    simp [h,show 2*a%2=0 by omega,show 4*a%2=0 by omega]
 
-private theorem pow_two_dvd_map (f : ℕ → ℕ) (double : ∀ a, f (2*a) = 2*f a)
-    (parity : ∀ a, f a%2 = a%2) (r a:ℕ) : 2^r ∣ f a ↔ 2^r ∣ a := by
+private lemma pow_two_dvd_map (f : ℕ → ℕ) (double : ∀ a, f (2*a)=2*f a)
+    (parity : ∀ a, f a%2=a%2) (r a:ℕ) : 2^r ∣ f a ↔ 2^r ∣ a := by
   induction r generalizing a with
   | zero => simp
   | succ r ih =>
     by_cases h : 2 ∣ a
     · obtain ⟨b,rfl⟩ := h
       rw [pow_succ', double]
-      simpa only [Nat.mul_dvd_mul_iff_left (by decide : 0 < 2)] using ih b
-    · have hs : ¬ 2 ∣ f a := by simpa [dvd_iff_mod_eq_zero, parity] using h
+      simpa only [Nat.mul_dvd_mul_iff_left (by decide : 0<2)] using ih b
+    · have hs : ¬ 2 ∣ f a := by simpa [dvd_mod,parity] using h
       have hd : 2 ∣ 2^(r+1) := dvd_pow_self _ (by omega)
       exact ⟨fun h' => (hs (hd.trans h')).elim, fun h' => (h (hd.trans h')).elim⟩
 
-private theorem pow_two_dvd_seven (r a:ℕ) : 2^r ∣ P₇ a ↔ 2^r ∣ a :=
+private lemma pow_two_dvd_seven (r a:ℕ) : 2^r ∣ P₇ a ↔ 2^r ∣ a :=
   pow_two_dvd_map (P₇) (clMul_two_mul_right 7) P_parity r a
 
 def boundaryAt (i:ℕ) : ℕ := boundaryWord (W i)
 
 local notation "β" => boundaryAt
 
-private theorem boundary_short (i:ℕ) (h : W i%4 = 2) :
-    2*β (i+1) = P₇ (β i) := by
+private lemma boundary_short (i:ℕ) (h : W i%4=2) :
+    2*β (i+1)=P₇ (β i) := by
   obtain ⟨a, ha⟩ := (boundary_fast_iff (W i)).mpr h
   unfold boundaryAt
   rw [wordAt_succ, boundary_step, ha, digitStep]
-  simp [seven_four, show 2*(2*P₇ a) = 4*P₇ a by omega]
+  simp [seven_four,show 2*(2*P₇ a)=4*P₇ a by omega]
 
-private theorem all_short_iff (i r:ℕ) : F (i+r) = F i+r ↔
-    ∀ j < r, W (i+j)%4 = 2 := by
+private lemma all_short_iff (i r:ℕ) : F (i+r)=F i+r ↔
+    ∀ j<r, W (i+j)%4=2 := by
   induction r with
   | zero => simp
   | succ r ih =>
     have hb := fastCount_lipschitz i r
     rw [Nat.add_succ, fastCount]
-    by_cases h : W (i+r)%4 = 2
+    by_cases h : W (i+r)%4=2
     · simp only [h, ↓reduceIte]
       constructor
       · intro hh j hj
@@ -1059,327 +1044,329 @@ private theorem all_short_iff (i r:ℕ) : F (i+r) = F i+r ↔
       · intro hh
         have := ih.mpr (fun j hj => hh j (by omega))
         omega
-    · simp only [h, ↓reduceIte, Nat.add_zero]
+    · simp only [h,↓reduceIte,add_zero]
       exact ⟨fun hh => by omega, fun hh => (h (hh r (by omega))).elim⟩
 
 /-- Future shorts correspond to trailing zeros. -/
 theorem short_run_iff (i r:ℕ) :
-    F (i+(r+1)) = F i+(r+1) ↔ 2^(r+2) ∣ β i := by
+    F (i+(r+1))=F i+(r+1) ↔ 2^(r+2) ∣ β i := by
   rw [all_short_iff]
   induction r generalizing i with
   | zero => simpa [boundaryAt, Nat.lt_one_iff] using (boundary_fast_iff (W i)).symm
   | succ r ih =>
-    have hsplit : (∀ j < r+1+1, W (i+j)%4 = 2) ↔
-        W i%4 = 2 ∧ ∀ j < r+1, W (i+1+j)%4 = 2 := by
+    have hsplit : (∀ j<r+1+1, W (i+j)%4=2) ↔
+        W i%4=2 ∧ ∀ j<r+1, W (i+1+j)%4=2 := by
       constructor
       · intro h
         exact ⟨by simpa using h 0 (by omega), fun j hj => by
-          simpa [Nat.add_assoc, Nat.add_comm 1 j] using h (j+1) (by omega)⟩
+          simpa [add_assoc,add_comm 1 j] using h (j+1) (by omega)⟩
       · rintro ⟨h₀,h⟩ (_ | j) hj
         · exact h₀
-        · simpa [Nat.add_assoc, Nat.add_comm 1 j] using h j (by omega)
+        · simpa [add_assoc,add_comm 1 j] using h j (by omega)
     rw [hsplit, ih]
-    have hsmall : 4 ∣ 2^(r+1+2) := Nat.pow_dvd_pow 2 (by omega : 2 ≤ r+1+2)
-    by_cases h : W i%4 = 2
+    have hsmall : 4 ∣ 2^(r+1+2) := pow_dvd 2 (by omega : 2≤r+1+2)
+    by_cases h : W i%4=2
     · simp only [h, true_and]
       have hs := boundary_short i h
       have hp := pow_two_dvd_seven (r+1+2) (β i)
-      rw [← hs, show r+1+2 = (r+2)+1 by omega, pow_succ'] at hp
-      rw [Nat.mul_dvd_mul_iff_left (by decide : 0 < 2)] at hp
-      simpa only [show r+1+2 = (r+2)+1 by omega, pow_succ'] using hp
+      rw [← hs,show r+1+2=(r+2)+1 by omega,pow_succ'] at hp
+      rw [Nat.mul_dvd_mul_iff_left (by decide : 0<2)] at hp
+      simpa only [show r+1+2=(r+2)+1 by omega,pow_succ'] using hp
     · have hn : ¬ 4 ∣ β i := fun hh => h ((boundary_fast_iff _).mp hh)
       exact ⟨fun hh => (h hh.1).elim, fun hh => (hn (hsmall.trans hh)).elim⟩
 
-theorem boundary_orbit (i:ℕ) : β i = δ^[i] 4 := by
+theorem boundary_orbit (i:ℕ) : β i=δ^[i] 4 := by
   induction i with
   | zero => decide +kernel
   | succ i ih =>
-    rw [iterate_succ_apply', ← ih]
+    rw [iter_succ',← ih]
     exact (congrArg boundaryWord (wordAt_succ i)).trans (boundary_step _)
 
 /-- The output modulo P recovers the input digit. -/
-theorem digit_remainder (v:ℕ) : modP (δ v) = modP (v%4) := by
+theorem digit_remainder (v:ℕ) : modP (δ v)=modP (v%4) := by
   unfold digitStep
   split <;> rename_i h
   · rw [modP_two_mul, modP_clMul_seven, h, modP_zero]
     rfl
   · exact modP_clMul7_xor _ _
 
-private def divByP (r v:ℕ) : Prop := ∃ a, v = (P₇)^[r] a
+private def divByP (r v:ℕ) : Prop := ∃ a, v=(P₇)^[r] a
 
-private theorem P_iter_double (r a:ℕ) :
-    (P₇)^[r] (2*a) = 2*((P₇)^[r] a) := by
+private lemma P_iter_double (r a:ℕ) :
+    (P₇)^[r] (2*a)=2*((P₇)^[r] a) := by
   induction r with
   | zero => rfl
-  | succ r ih => rw [iterate_succ_apply', ih, clMul_two_mul_right,
-      iterate_succ_apply']
+  | succ r ih => rw [iter_succ',ih,clMul_two_mul_right,
+      iter_succ']
 
-private theorem P_iter_parity (r a:ℕ) : ((P₇)^[r] a)%2 = a%2 := by
+private lemma P_iter_parity (r a:ℕ) : ((P₇)^[r] a)%2=a%2 := by
   induction r with
   | zero => rfl
-  | succ r ih => rw [iterate_succ_apply', P_parity, ih]
+  | succ r ih => rw [iter_succ',P_parity,ih]
 
-private theorem divByP_double (r v:ℕ) :
+private lemma divByP_double (r v:ℕ) :
     divByP r (2*v) ↔ divByP r v := by
   constructor
   · rintro ⟨a,ha⟩
     have hp := P_iter_parity r a
-    have he : a = 2*(a/2) := by omega
+    have he : a=2*(a/2) := by omega
     rw [he, P_iter_double] at ha
     exact ⟨a/2, by omega⟩
   · rintro ⟨a,rfl⟩
     exact ⟨2*a, (P_iter_double r a).symm⟩
 
-private theorem divByP_seven (r v:ℕ) :
+private lemma divByP_seven (r v:ℕ) :
     divByP (r+1) (P₇ v) ↔ divByP r v := by
   constructor
   · rintro ⟨a,ha⟩
-    rw [iterate_succ_apply'] at ha
+    rw [iter_succ'] at ha
     exact ⟨a,clMul_injective_of_odd (by decide : 7%2=1) ha⟩
   · rintro ⟨a,ha⟩
-    exact ⟨a,by rw [iterate_succ_apply', ← ha]⟩
+    exact ⟨a,by rw [iter_succ',← ha]⟩
 
-private theorem divByP_step (r v:ℕ) :
-    divByP (r+1) (δ v) ↔ v%4 = 0 ∧ divByP r v := by
-  by_cases h : v%4 = 0
-  · have hv : v = 4*(v/4) := by omega
+private lemma divByP_step (r v:ℕ) :
+    divByP (r+1) (δ v) ↔ v%4=0 ∧ divByP r v := by
+  by_cases h : v%4=0
+  · have hv : v=4*(v/4) := by omega
     simp only [digitStep, h, ↓reduceIte, true_and]
     rw [divByP_double]
-    conv_rhs => rw [hv, show 4*(v/4) = 2*(2*(v/4)) by omega,
+    conv_rhs => rw [hv,show 4*(v/4)=2*(2*(v/4)) by omega,
       divByP_double, divByP_double]
     exact divByP_seven r _
   · suffices hno : ¬ divByP (r+1) (δ v) by simp [h,hno]
     rintro ⟨a,ha⟩
     have hp := digit_remainder v
-    rw [ha, iterate_succ_apply', modP_clMul_seven] at hp
-    generalize hh : v%4 = d at h hp
-    have hl : d < 4 := hh ▸ mod_lt _ (by decide)
+    rw [ha,iter_succ',modP_clMul_seven] at hp
+    generalize hh : v%4=d at h hp
+    have hl : d<4 := hh ▸ mod_lt _ (by decide)
     interval_cases d <;> first | contradiction | revert hp; decide +kernel
 
 /-- Past shorts correspond to powers of P. -/
 theorem past_short_run_iff (i r:ℕ) :
-    F (i+r) = F i+r ↔ ∃ a, β (i+r) = (P₇)^[r] a := by
+    F (i+r)=F i+r ↔ ∃ a,β (i+r)=(P₇)^[r] a := by
   change _ ↔ divByP r (β (i+r))
   induction r with
   | zero => simp [divByP]
   | succ r ih =>
-    have hstep : β (i+r+1) = δ (β (i+r)) := by
-      rw [boundary_orbit, boundary_orbit, iterate_succ_apply']
+    have hstep : β (i+r+1)=δ (β (i+r)) := by
+      rw [boundary_orbit,boundary_orbit,iter_succ']
     rw [Nat.add_succ, hstep, divByP_step, ← ih, fastCount]
-    have hfast : β (i+r)%4 = 0 ↔ W (i+r)%4 = 2 := by
-      simpa [dvd_iff_mod_eq_zero, boundaryAt] using boundary_fast_iff (W (i+r))
+    have hfast : β (i+r)%4=0 ↔ W (i+r)%4=2 := by
+      simpa [dvd_mod,boundaryAt] using boundary_fast_iff (W (i+r))
     have hb := fastCount_lipschitz i r
-    by_cases h : W (i+r)%4 = 2 <;> simp [hfast,h] <;> omega
+    by_cases h : W (i+r)%4=2 <;> simp [hfast,h] <;> omega
 
-private theorem low_bits_eq (h a b:ℕ) :
-    2^h ∣ (a ^^^ b) ↔ a%2^h = b%2^h := by
-  rw [dvd_iff_mod_eq_zero, xor_mod_two_pow, xor_eq_zero_iff]
+private lemma low_bits_eq (h a b:ℕ) :
+    2^h ∣ (a ^^^ b) ↔ a%2^h=b%2^h := by
+  rw [dvd_mod,xor_mod,xor_eq_zero_iff]
 
-private theorem difference_split {a b:ℕ} (h : a%4 = b%4) :
-    a ^^^ b = 4*(a/4 ^^^ b/4) := by
-  have hs (v:ℕ) : v%4 ^^^ (4*(v/4)) = v := by
+private lemma difference_split {a b:ℕ} (h : a%4=b%4) :
+    a ^^^ b=4*(a/4 ^^^ b/4) := by
+  have hs (v:ℕ) : v%4 ^^^ (4*(v/4))=v := by
     rw [xor_eq_add_of_lt_four (mod_lt _ (by decide))]
     omega
-  conv_lhs => rw [← hs a, ← hs b, h, xor_four, S0018Aux.xor_self, zero_xor, ← four_mul_xor]
+  conv_lhs => rw [← hs a,← hs b,h,xor_four,xor_self₇,zero_xor,← four_mul_xor]
 
-private theorem digit_difference {a b:ℕ} (h : a%4 = b%4) :
+private lemma digit_difference {a b:ℕ} (h : a%4=b%4) :
     δ a ^^^ δ b =
-      (if a%4 = 0 then 2 else 1)*P₇ (a/4 ^^^ b/4) := by
+      (if a%4=0 then 2 else 1)*P₇ (a/4 ^^^ b/4) := by
   simp only [digitStep, ← h, clMul_xor_right]
   split
   · exact (two_mul_xor _ _).symm
-  · rw [xor_four, S0018Aux.xor_self, xor_zero, one_mul]
+  · rw [xor_four,xor_self₇,xor_zero,one_mul]
 
-private theorem shift_divisibility (m s v:ℕ) :
+private lemma shift_divisibility (m s v:ℕ) :
     2^(s+m) ∣ 2^s*v ↔ 2^m ∣ v := by
   rw [pow_add, Nat.mul_dvd_mul_iff_left (by positivity)]
 
-private theorem digit_agreement_step {a b:ℕ} (h : a%4 = b%4) (k:ℕ) :
+private lemma digit_agreement_step {a b:ℕ} (h : a%4=b%4) (k:ℕ) :
     2^(k+2) ∣ (δ a ^^^ δ b) ↔
-      2^((if a%4 = 0 then 1 else 2)+k+2) ∣ (a ^^^ b) := by
+      2^((if a%4=0 then 1 else 2)+k+2) ∣ (a ^^^ b) := by
   rw [digit_difference h, difference_split h]
-  by_cases hz : a%4 = 0
+  by_cases hz : a%4=0
   · simp only [hz, ↓reduceIte]
-    rw [show k+2 = 1+(k+1) by omega, show 1+k+2 = 2+(k+1) by omega]
+    rw [show k+2=1+(k+1) by omega,show 1+k+2=2+(k+1) by omega]
     exact (shift_divisibility (k+1) 1 _).trans
       ((pow_two_dvd_seven (k+1) _).trans (shift_divisibility (k+1) 2 _).symm)
   · simp only [hz, ↓reduceIte, one_mul]
-    rw [show 2+k+2 = 2+(k+2) by omega]
+    rw [show 2+k+2=2+(k+2) by omega]
     exact (pow_two_dvd_seven (k+2) _).trans (shift_divisibility (k+2) 2 _).symm
 
 /-- Zero consumes one bit, other digits two. -/
 def bitsUsed : ℕ → ℕ → ℕ
   | 0, _ => 0
-  | n+1, v => (if v%4 = 0 then 1 else 2)+bitsUsed n (δ v)
+  | n+1, v => (if v%4=0 then 1 else 2)+bitsUsed n (δ v)
+
+open Collatz.P.S0102Aux renaming bitsUsed → μ
 
 /-- The first n+1 digits determine exactly one binary residue class. -/
 theorem digit_prefix_iff (n a b:ℕ) :
-    (∀ j ≤ n, (δ^[j] a)%4 = (δ^[j] b)%4) ↔
-      a%2^(bitsUsed n a+2) = b%2^(bitsUsed n a+2) := by
+    (∀ j≤n,(δ^[j] a)%4=(δ^[j] b)%4) ↔
+      a%2^(μ n a+2)=b%2^(μ n a+2) := by
   rw [← low_bits_eq]
   induction n generalizing a b with
-  | zero => simpa [bitsUsed] using (low_bits_eq 2 a b).symm
+  | zero => simpa [μ] using (low_bits_eq 2 a b).symm
   | succ n ih =>
-    have splitPrefix : (∀ j ≤ n+1, (δ^[j] a)%4 = (δ^[j] b)%4) ↔
-        a%4 = b%4 ∧ ∀ j ≤ n, (δ^[j] (δ a))%4 =
+    have splitPrefix : (∀ j≤n+1,(δ^[j] a)%4=(δ^[j] b)%4) ↔
+        a%4=b%4 ∧ ∀ j≤n,(δ^[j] (δ a))%4 =
           (δ^[j] (δ b))%4 := by
       constructor
       · intro hall
         refine ⟨hall 0 (by omega), ?_⟩
         intro j hj
-        simpa only [iterate_succ_apply] using hall (j+1) (by omega)
+        simpa only [iter_succ] using hall (j+1) (by omega)
       · rintro ⟨h₀,ht⟩ (_ | j) hj
         · exact h₀
-        · simpa only [iterate_succ_apply] using ht j (by omega)
-    rw [splitPrefix, ih, bitsUsed]
-    by_cases heq : a%4 = b%4
+        · simpa only [iter_succ] using ht j (by omega)
+    rw [splitPrefix,ih,μ]
+    by_cases heq : a%4=b%4
     · rw [and_iff_right heq]
       exact digit_agreement_step heq _
-    · have hd : 4 ∣ 2^((if a%4 = 0 then 1 else 2)+bitsUsed n (δ a)+2) :=
-        Nat.pow_dvd_pow 2 (by omega : 2 ≤ (if a%4 = 0 then 1 else 2)+bitsUsed n (δ a)+2)
+    · have hd : 4 ∣ 2^((if a%4=0 then 1 else 2)+μ n (δ a)+2) :=
+        pow_dvd 2 (by omega : 2≤(if a%4=0 then 1 else 2)+μ n (δ a)+2)
       exact ⟨fun hh => (heq hh.1).elim, fun hh =>
         (heq ((low_bits_eq 2 a b).mp (hd.trans hh))).elim⟩
 
-private theorem bitsUsed_orbit (n i:ℕ) :
-    bitsUsed n (β i)+F (i+n) = 2*n+F i := by
+private lemma bitsUsed_orbit (n i:ℕ) :
+    μ n (β i)+F (i+n)=2*n+F i := by
   induction n generalizing i with
-  | zero => simp [bitsUsed]
+  | zero => simp [μ]
   | succ n ih =>
-    have hs : δ (β i) = β (i+1) :=
+    have hs : δ (β i)=β (i+1) :=
       ((congrArg boundaryWord (wordAt_succ i)).trans (boundary_step _)).symm
-    have hfast : β i%4 = 0 ↔ W i%4 = 2 := by
-      simpa [dvd_iff_mod_eq_zero, boundaryAt] using boundary_fast_iff (W i)
+    have hfast : β i%4=0 ↔ W i%4=2 := by
+      simpa [dvd_mod,boundaryAt] using boundary_fast_iff (W i)
     have h := ih (i+1)
     rw [show i+1+n = i+(n+1) by omega, fastCount] at h
-    rw [bitsUsed, hs]
-    by_cases hf : W i%4 = 2 <;> simp [hfast,hf] at h ⊢ <;> omega
+    rw [μ,hs]
+    by_cases hf : W i%4=2 <;> simp [hfast,hf] at h ⊢ <;> omega
 
 /-- Exact time at which a flipped input bit becomes visible. -/
 theorem bit_visibility (n p:ℕ) :
-    (∀ j ≤ n, (δ^[j] 4)%4 = (δ^[j] (4 ^^^ 2^p))%4) ↔
-      2*n+2 ≤ p+F n := by
-  rw [digit_prefix_iff, ← low_bits_eq, ← xor_assoc, S0018Aux.xor_self, zero_xor]
+    (∀ j≤n,(δ^[j] 4)%4=(δ^[j] (4 ^^^ 2^p))%4) ↔
+      2*n+2≤p+F n := by
+  rw [digit_prefix_iff,← low_bits_eq,← xor_assoc,xor_self₇,zero_xor]
   have hc := bitsUsed_orbit n 0
-  change bitsUsed n 4+F (0+n) = 2*n+0 at hc
-  rw [Nat.zero_add, Nat.add_zero] at hc
+  change μ n 4+F (0+n)=2*n+0 at hc
+  rw [zero_add,add_zero] at hc
   constructor
   · intro h
     have hle := Nat.le_of_dvd (by positivity) h
-    have := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hle
+    have := (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp hle
     omega
-  · exact fun h => Nat.pow_dvd_pow 2 (by omega)
+  · exact fun h => pow_dvd 2 (by omega)
 
-private theorem one_tail (v s a:ℕ) (hs : 1 ≤ s) :
-    δ (v ^^^ (2^((if v%4 = 0 then 1 else 2)+s)*a)) =
+private lemma one_tail (v s a:ℕ) (hs : 1≤s) :
+    δ (v ^^^ (2^((if v%4=0 then 1 else 2)+s)*a)) =
       δ v ^^^ (2^s*P₇ a) := by
-  by_cases hz : v%4 = 0
-  · obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : s ≠ 0)
-    have hh : (2:ℕ)^(1+(t+1))*a = 4*(2^t*a) := by
-      rw [show 1+(t+1) = 2+t by omega, pow_add]
+  by_cases hz : v%4=0
+  · obtain ⟨t,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : s≠0)
+    have hh : (2:ℕ)^(1+(t+1))*a=4*(2^t*a) := by
+      rw [show 1+(t+1)=2+t by omega,pow_add]
       ring
     rw [ite_eq_left hz, hh, digitStep_split, ite_eq_left hz, clMul_pow_two, pow_succ']
     congr 1
     ring
-  · rw [ite_eq_right hz, pow_add, show (2:ℕ)^2 = 4 by decide, mul_assoc, digitStep_split,
+  · rw [ite_eq_right hz,pow_add,show (2:ℕ)^2=4 by decide,mul_assoc,digitStep_split,
       ite_eq_right hz, clMul_pow_two]
 
 /-- A tail acquires one factor P per step until read. -/
-theorem digit_tail_transport (n v s a:ℕ) (hs : 1 ≤ s) :
-    δ^[n] (v ^^^ (2^(bitsUsed n v+s)*a)) =
+theorem digit_tail_transport (n v s a:ℕ) (hs : 1≤s) :
+    δ^[n] (v ^^^ (2^(μ n v+s)*a)) =
       δ^[n] v ^^^ (2^s*(P₇)^[n] a) := by
   induction n generalizing v a with
-  | zero => simp [bitsUsed]
+  | zero => simp [μ]
   | succ n ih =>
-    rw [iterate_succ_apply, bitsUsed, Nat.add_assoc, one_tail _ _ _ (by omega),
-      ih, iterate_succ_apply, iterate_succ_apply]
+    rw [iter_succ,μ,add_assoc,one_tail _ _ _ (by omega),
+      ih,iter_succ,iter_succ]
 
-private theorem bit_residue_surjective (f : ℕ → ℕ)
-    (hx : ∀ a b, f (a ^^^ b) = f a ^^^ f b) (hd : ∀ a, f (2*a) = 2*f a)
-    (hp : ∀ a, f a%2 = a%2) (k y:ℕ) : ∃ a, f a%2^k = y%2^k := by
+private lemma bit_residue_surjective (f : ℕ → ℕ)
+    (hx : ∀ a b, f (a ^^^ b)=f a ^^^ f b) (hd : ∀ a, f (2*a)=2*f a)
+    (hp : ∀ a, f a%2=a%2) (k y:ℕ) : ∃ a, f a%2^k=y%2^k := by
   let perm (a : Fin (2^k)) : Fin (2^k) := ⟨f a.val%2^k, mod_lt _ (by positivity)⟩
   have hinj : Injective perm := by
     intro a b h
     have he := congrArg Fin.val h
-    change f a.val%2^k = f b.val%2^k at he
+    change f a.val%2^k=f b.val%2^k at he
     rw [← low_bits_eq, ← hx, pow_two_dvd_map f hd hp, low_bits_eq,
       mod_eq_of_lt a.isLt, mod_eq_of_lt b.isLt] at he
     exact Fin.ext he
   obtain ⟨a,ha⟩ := Finite.surjective_of_injective hinj ⟨y%2^k,mod_lt _ (by positivity)⟩
   exact ⟨a.val, congrArg Fin.val ha⟩
 
-private theorem P_iter_xor (n a b:ℕ) :
-    (P₇)^[n] (a ^^^ b) = (P₇)^[n] a ^^^ (P₇)^[n] b := by
+private lemma P_iter_xor (n a b:ℕ) :
+    (P₇)^[n] (a ^^^ b)=(P₇)^[n] a ^^^ (P₇)^[n] b := by
   induction n with
   | zero => rfl
-  | succ n ih => simp only [iterate_succ_apply', ih, clMul_xor_right]
+  | succ n ih => simp only [iter_succ',ih,clMul_xor_right]
 
-private theorem adjacent_parity (a:ℕ) : adjacent a%2 = a%2 := by
+private lemma adjacent_parity (a:ℕ) : adjacent a%2=a%2 := by
   rw [adjacent, mod_two_xor]
-  rcases mod_two_eq_zero_or_one a with h | h <;> simp [h, show 2*a%2 = 0 by omega]
+  rcases mod_two_eq_zero_or_one a with h | h <;> simp [h,show 2*a%2=0 by omega]
 
-private theorem xor_scaled_low (k a b c:ℕ) (h : b%2^k = c%2^k) :
-    (a ^^^ (2*b))%2^k = (a ^^^ (2*c))%2^k := by
-  rw [xor_mod_two_pow, xor_mod_two_pow, Nat.mul_mod, h, ← Nat.mul_mod]
+private lemma xor_scaled_low (k a b c:ℕ) (h : b%2^k=c%2^k) :
+    (a ^^^ (2*b))%2^k=(a ^^^ (2*c))%2^k := by
+  rw [xor_mod,xor_mod,Nat.mul_mod,h,← Nat.mul_mod]
 
-private theorem bitsUsed_strict (v:ℕ) : StrictMono (fun n => bitsUsed n v) := by
+private lemma bitsUsed_strict (v:ℕ) : StrictMono (fun n => μ n v) := by
   apply strictMono_nat_of_lt_succ
   intro n
   induction n generalizing v with
-  | zero => simp [bitsUsed]; split <;> decide
+  | zero => simp [μ]; split <;> decide
   | succ n ih =>
-    simpa only [bitsUsed] using Nat.add_lt_add_left (ih (δ v))
-      (if v%4 = 0 then 1 else 2)
+    simpa only [μ] using Nat.add_lt_add_left (ih (δ v))
+      (if v%4=0 then 1 else 2)
 
-private theorem digitStep_injective : Injective δ := by
+private lemma digitStep_injective : Injective δ := by
   intro a b h
-  have hd : a%4 = b%4 := by
+  have hd : a%4=b%4 := by
     have hb := digit_remainder b
     rw [← h, digit_remainder] at hb
-    generalize ha : a%4 = r at hb ⊢
-    generalize hc : b%4 = s at hb ⊢
-    have hr : r < 4 := ha ▸ mod_lt _ (by decide)
-    have hs : s < 4 := hc ▸ mod_lt _ (by decide)
+    generalize ha : a%4=r at hb ⊢
+    generalize hc : b%4=s at hb ⊢
+    have hr : r<4 := ha ▸ mod_lt _ (by decide)
+    have hs : s<4 := hc ▸ mod_lt _ (by decide)
     interval_cases r <;> interval_cases s <;> first | rfl | revert hb; decide +kernel
-  have hq : P₇ (a/4) = P₇ (b/4) := by
+  have hq : P₇ (a/4)=P₇ (b/4) := by
     by_cases hz : a%4=0
     · simp only [digitStep, ← hd, hz, ↓reduceIte] at h
       omega
     · simp only [digitStep, ← hd, hz, ↓reduceIte] at h
-      rw [S0018Aux.xor_comm _ (a%4), S0018Aux.xor_comm (P₇ (b/4))] at h
+      rw [xor_comm₇ _ (a%4),xor_comm₇ (P₇ (b/4))] at h
       exact xor_cancel_left h
-  have := clMul_injective_of_odd (by decide : 7%2 = 1) hq
+  have := clMul_injective_of_odd (by decide : 7%2=1) hq
   omega
 
-private theorem past_difference (r a b:ℕ) :
+private lemma past_difference (r a b:ℕ) :
     divByP (r+1) (δ a ^^^ δ b) ↔
-      a%4 = b%4 ∧ divByP r (a ^^^ b) := by
-  by_cases heq : a%4 = b%4
+      a%4=b%4 ∧ divByP r (a ^^^ b) := by
+  by_cases heq : a%4=b%4
   · rw [and_iff_right heq, digit_difference heq, difference_split heq]
-    rw [show 4*(a/4 ^^^ b/4) = 2*(2*(a/4 ^^^ b/4)) by omega,
+    rw [show 4*(a/4 ^^^ b/4)=2*(2*(a/4 ^^^ b/4)) by omega,
       divByP_double, divByP_double]
     split <;> simp only [one_mul, divByP_double, divByP_seven]
   · rw [iff_false_intro heq, false_and, iff_false]
     rintro ⟨w,hw⟩
-    rw [iterate_succ_apply'] at hw
-    have hd : δ a = P₇ ((P₇)^[r] w) ^^^ δ b := by
-      rw [← hw, xor_assoc, S0018Aux.xor_self, xor_zero]
+    rw [iter_succ'] at hw
+    have hd : δ a=P₇ ((P₇)^[r] w) ^^^ δ b := by
+      rw [← hw,xor_assoc,xor_self₇,xor_zero]
     have hh := congrArg modP hd
     rw [modP_clMul7_xor, digit_remainder, digit_remainder] at hh
-    generalize ha : a%4 = d at heq hh
-    generalize hb : b%4 = f at heq hh
-    have h₁ : d < 4 := ha ▸ mod_lt _ (by decide)
-    have h₂ : f < 4 := hb ▸ mod_lt _ (by decide)
+    generalize ha : a%4=d at heq hh
+    generalize hb : b%4=f at heq hh
+    have h₁ : d<4 := ha ▸ mod_lt _ (by decide)
+    have h₂ : f<4 := hb ▸ mod_lt _ (by decide)
     interval_cases d <;> interval_cases f <;> first | exact heq rfl | revert hh; decide +kernel
 
 /-- One residue modulo P^n recovers the preceding n digits. -/
 theorem past_digits_iff (n a b:ℕ) :
-    (∀ j < n, (δ^[j] a)%4 = (δ^[j] b)%4) ↔
-      ∃ c, δ^[n] a ^^^ δ^[n] b = (P₇)^[n] c := by
+    (∀ j<n,(δ^[j] a)%4=(δ^[j] b)%4) ↔
+      ∃ c,δ^[n] a ^^^ δ^[n] b=(P₇)^[n] c := by
   change _ ↔ divByP n _
   induction n with
   | zero => simp [divByP]
   | succ n ih =>
-    rw [iterate_succ_apply', iterate_succ_apply', past_difference, ← ih]
+    rw [iter_succ',iter_succ',past_difference,← ih]
     constructor
     · intro h
       exact ⟨h n (by omega),fun j hj => h j (by omega)⟩
@@ -1388,37 +1375,37 @@ theorem past_digits_iff (n a b:ℕ) :
       · exact h j h'
       · exact hl
 
-private theorem P_iter_shift (n s a:ℕ) :
-    (P₇)^[n] (2^s*a) = 2^s*(P₇)^[n] a := by
+private lemma P_iter_shift (n s a:ℕ) :
+    (P₇)^[n] (2^s*a)=2^s*(P₇)^[n] a := by
   induction n with
   | zero => rfl
-  | succ n ih => simp only [iterate_succ_apply', ih, clMul_pow_two]
+  | succ n ih => simp only [iter_succ',ih,clMul_pow_two]
 
 theorem quarter_iff_endpoint (n:ℕ) :
-    n+8 ≤ 4*F n ↔ ∃ s : ℕ, 2 ≤ s ∧
-      δ^[n] 4 ^^^ δ^[n] (4 ^^^ 2^(7*n/4)) = 2^s*(P₇)^[n] 1 := by
+    n+8≤4*F n ↔ ∃ s : ℕ, 2≤s ∧
+      δ^[n] 4 ^^^ δ^[n] (4 ^^^ 2^(7*n/4))=2^s*(P₇)^[n] 1 := by
   let p := 7*n/4
   let b := 4 ^^^ 2^p
   have hc := bitsUsed_orbit n 0
-  change bitsUsed n 4+F (0+n) = 2*n+0 at hc
-  rw [Nat.zero_add, Nat.add_zero] at hc
+  change μ n 4+F (0+n)=2*n+0 at hc
+  rw [zero_add,add_zero] at hc
   constructor
   · intro h
-    let s := p-bitsUsed n 4
-    have hs : 2 ≤ s := by dsimp [s,p]; omega
-    have he : bitsUsed n 4+s = p := by dsimp [s,p] at *; omega
+    let s := p-μ n 4
+    have hs : 2≤s := by dsimp [s,p]; omega
+    have he : μ n 4+s=p := by dsimp [s,p] at *; omega
     have ht := digit_tail_transport n 4 s 1 (by omega)
-    rw [he, Nat.mul_one] at ht
-    exact ⟨s,hs,by rw [ht, ← xor_assoc, S0018Aux.xor_self, zero_xor]⟩
+    rw [he,mul_one] at ht
+    exact ⟨s,hs,by rw [ht,← xor_assoc,xor_self₇,zero_xor]⟩
   · rintro ⟨s,hs,hdelta⟩
-    change δ^[n] 4 ^^^ δ^[n] b = _ at hdelta
+    change δ^[n] 4 ^^^ δ^[n] b=_ at hdelta
     have hp := (past_digits_iff n 4 b).mpr
       ⟨2^s*1, hdelta.trans (P_iter_shift n s 1).symm⟩
-    have hlast : (δ^[n] 4)%4 = (δ^[n] b)%4 := by
+    have hlast : (δ^[n] 4)%4=(δ^[n] b)%4 := by
       apply (low_bits_eq 2 _ _).mp
       rw [hdelta]
-      exact (Nat.pow_dvd_pow 2 hs).trans (dvd_mul_right ..)
-    have hagree : ∀ j ≤ n, (δ^[j] 4)%4 = (δ^[j] b)%4 := by
+      exact (pow_dvd 2 hs).trans (dvd_mul_right ..)
+    have hagree : ∀ j≤n,(δ^[j] 4)%4=(δ^[j] b)%4 := by
       intro j hj
       rcases Nat.lt_or_eq_of_le hj with h | rfl
       · exact hp j h
@@ -1427,348 +1414,348 @@ theorem quarter_iff_endpoint (n:ℕ) :
     dsimp [p] at this
     omega
 
-private theorem xor_band {v a d:ℕ} (hlo : 2^d ≤ v) (hhi : v < 2^(d+1)) (ha : a < 2^d) :
-    2^d ≤ v ^^^ a ∧ v ^^^ a < 2^(d+1) := by
+private lemma xor_band {v a d:ℕ} (hlo : 2^d≤v) (hhi : v<2^(d+1)) (ha : a<2^d) :
+    2^d≤v ^^^ a ∧ v ^^^ a<2^(d+1) := by
   have hq := xor_shift_right v a d
-  simp only [shiftRight_eq_div_pow, Nat.div_eq_of_lt ha, xor_zero] at hq
-  have hp : 0 < (2:ℕ)^d := by positivity
-  have hv : v/2^d < 2 := (Nat.div_lt_iff_lt_mul hp).mpr (by simpa [pow_succ'] using hhi)
-  have hl : 1 ≤ v/2^d := Nat.div_pos hlo hp
-  have hh : 1*2^d ≤ v ^^^ a := (Nat.le_div_iff_mul_le hp).mp (by rwa [hq])
+  simp only [shr_div,Nat.div_eq_of_lt ha,xor_zero] at hq
+  have hp : 0<(2:ℕ)^d := by positivity
+  have hv : v/2^d<2 := (Nat.div_lt_iff_lt_mul hp).mpr (by simpa [pow_succ'] using hhi)
+  have hl : 1≤v/2^d := Nat.div_pos hlo hp
+  have hh : 1*2^d≤v ^^^ a := (Nat.le_div_iff_mul_le hp).mp (by rwa [hq])
   refine ⟨by simpa using hh, ?_⟩
   rw [pow_succ', ← Nat.div_lt_iff_lt_mul hp, hq]
   exact hv
 
-private theorem digit_height_step {v:ℕ} (hv : 0 < v) :
-    0 < δ v ∧ log 2 (δ v) =
+private lemma digit_height_step {v:ℕ} (hv : 0<v) :
+    0<δ v ∧ log 2 (δ v) =
       log 2 v+(if v%4=0 then 1 else 0) := by
   let d := log 2 v
   let q := v/4
-  have hlo : 2^d ≤ v := pow_log_le_self 2 hv.ne'
-  have hhi : v < 2^(d+1) := lt_pow_succ_log_self (by decide) _
-  have hq : 2*q < 2^d := by dsimp [q]; rw [pow_succ'] at hhi; omega
-  have hadj : adjacent q < 2^d := xor_lt_two_pow (by omega) hq
+  have hlo : 2^d≤v := pow_log_le_self 2 hv.ne'
+  have hhi : v<2^(d+1) := lt_pow_log (by decide) _
+  have hq : 2*q<2^d := by dsimp [q]; rw [pow_succ'] at hhi; omega
+  have hadj : adjacent q<2^d := xor_lt_two_pow (by omega) hq
   obtain ⟨hl,hh⟩ := xor_band hlo hhi hadj
-  have hlin : P₇ q ^^^ (v%4) = v ^^^ adjacent q := by
-    have hr : v = v%4 ^^^ (4*q) := by
+  have hlin : P₇ q ^^^ (v%4)=v ^^^ adjacent q := by
+    have hr : v=v%4 ^^^ (4*q) := by
       rw [xor_eq_add_of_lt_four (mod_lt _ (by decide))]
       dsimp [q]; omega
     conv_rhs => lhs; rw [hr]
-    rw [S0018Aux.xor_comm (v%4 ^^^ 4*q) (adjacent q),
-      S0018Aux.xor_comm (v%4) (4*q), ← xor_assoc, clMul_seven]
+    rw [xor_comm₇ (v%4 ^^^ 4*q) (adjacent q),
+      xor_comm₇ (v%4) (4*q),← xor_assoc,clMul_seven]
     rfl
-  have hp : 0 < v ^^^ adjacent q := (by positivity : 0 < (2:ℕ)^d).trans_le hl
-  have hlog : log 2 (v ^^^ adjacent q) = d := Nat.log_eq_of_pow_le_of_lt_pow hl hh
+  have hp : 0<v ^^^ adjacent q := (by positivity : 0<(2:ℕ)^d).trans_le hl
+  have hlog : log 2 (v ^^^ adjacent q)=d := Nat.log_eq_of_pow_le_of_lt_pow hl hh
   by_cases hz : v%4=0
   · rw [hz, xor_zero] at hlin
     simp only [digitStep,hz,↓reduceIte]
-    change 0 < 2*P₇ q ∧ log 2 (2*P₇ q) = d+1
+    change 0<2*P₇ q ∧ log 2 (2*P₇ q)=d+1
     rw [hlin, mul_comm, Nat.log_mul_base (by decide) hp.ne', hlog]
     omega
-  · simp only [digitStep, hz, ↓reduceIte, Nat.add_zero]
-    change 0 < P₇ q ^^^ (v%4) ∧ log 2 (P₇ q ^^^ (v%4)) = d
+  · simp only [digitStep,hz,↓reduceIte,add_zero]
+    change 0<P₇ q ^^^ (v%4) ∧ log 2 (P₇ q ^^^ (v%4))=d
     rw [hlin]
     exact ⟨hp,hlog⟩
 
-private theorem height_and_cost (n v:ℕ) (hv : 0 < v) :
-    0 < δ^[n] v ∧ log 2 (δ^[n] v)+bitsUsed n v = log 2 v+2*n := by
+private lemma height_and_cost (n v:ℕ) (hv : 0<v) :
+    0<δ^[n] v ∧ log 2 (δ^[n] v)+μ n v=log 2 v+2*n := by
   induction n generalizing v with
-  | zero => simpa only [iterate_zero_apply,bitsUsed,Nat.mul_zero,Nat.add_zero,and_true] using hv
+  | zero => simpa only [iterate_zero_apply,μ,mul_zero,add_zero,and_true] using hv
   | succ n ih =>
     obtain ⟨hp,hh⟩ := digit_height_step hv
     obtain ⟨ht,hi⟩ := ih _ hp
-    rw [iterate_succ_apply,bitsUsed]
+    rw [iter_succ,μ]
     refine ⟨ht,?_⟩
     by_cases hz : v%4=0 <;> simp [hz] at hh ⊢ <;> omega
 
-private theorem bit_budget_iff (n v p:ℕ) :
-    (∀ j ≤ n, (δ^[j] v)%4 = (δ^[j] (v ^^^ 2^p))%4) ↔ bitsUsed n v+2 ≤ p := by
-  rw [digit_prefix_iff, ← low_bits_eq, ← xor_assoc, S0018Aux.xor_self, zero_xor]
-  exact ⟨fun h => (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
-    (Nat.le_of_dvd (by positivity) h), Nat.pow_dvd_pow 2⟩
+private lemma bit_budget_iff (n v p:ℕ) :
+    (∀ j≤n,(δ^[j] v)%4=(δ^[j] (v ^^^ 2^p))%4) ↔ μ n v+2≤p := by
+  rw [digit_prefix_iff,← low_bits_eq,← xor_assoc,xor_self₇,zero_xor]
+  exact ⟨fun h => (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp
+    (Nat.le_of_dvd (by positivity) h), pow_dvd 2⟩
 
-theorem budget_iff_sparse_degree (n p:ℕ) (hp : 3 ≤ p) :
-    2*n+2 ≤ p+F n ↔ 2^(2*n+2) ≤ δ^[n] (4 ^^^ 2^p) := by
+theorem budget_iff_sparse_degree (n p:ℕ) (hp : 3≤p) :
+    2*n+2≤p+F n ↔ 2^(2*n+2)≤δ^[n] (4 ^^^ 2^p) := by
   let b := 4 ^^^ 2^p
-  have hclear : b ^^^ 2^p = 4 := by
-    dsimp only [b]; rw [xor_assoc, S0018Aux.xor_self, xor_zero]
-  have hsmall : 4 < 2^p := (by decide : 4 < 2^3).trans_le
+  have hclear : b ^^^ 2^p=4 := by
+    dsimp only [b]; rw [xor_assoc,xor_self₇,xor_zero]
+  have hsmall : 4<2^p := (by decide : 4<2^3).trans_le
     (pow2_mono hp)
   have hb := xor_band (v:=2^p) le_rfl
-    (Nat.pow_lt_pow_right (by decide : 1 < 2) (Nat.lt_succ_self p)) hsmall
-  rw [S0018Aux.xor_comm (2^p) 4] at hb
-  have hbpos : 0 < b := (by positivity : 0 < (2:ℕ)^p).trans_le hb.1
+    (Nat.pow_lt_pow_right (by decide : 1<2) (Nat.lt_succ_self p)) hsmall
+  rw [xor_comm₇ (2^p) 4] at hb
+  have hbpos : 0<b := (by positivity : 0<(2:ℕ)^p).trans_le hb.1
   have hh := height_and_cost n b hbpos
-  rw [show log 2 b = p from Nat.log_eq_of_pow_le_of_lt_pow hb.1 hb.2] at hh
+  rw [show log 2 b=p from Nat.log_eq_of_pow_le_of_lt_pow hb.1 hb.2] at hh
   have hbgt := bit_budget_iff n b p
   rw [hclear] at hbgt
-  have hsym : (∀ j ≤ n, (δ^[j] b)%4 = (δ^[j] 4)%4) ↔
-      (∀ j ≤ n, (δ^[j] 4)%4 = (δ^[j] b)%4) :=
+  have hsym : (∀ j≤n,(δ^[j] b)%4=(δ^[j] 4)%4) ↔
+      (∀ j≤n,(δ^[j] 4)%4=(δ^[j] b)%4) :=
     ⟨fun h j hj => (h j hj).symm, fun h j hj => (h j hj).symm⟩
   rw [hsym] at hbgt
   have hv := (bit_visibility n p).symm.trans hbgt
-  change _ ↔ 2^(2*n+2) ≤ δ^[n] b
+  change _ ↔ 2^(2*n+2)≤δ^[n] b
   rw [← le_log_iff_pow_le (by decide) hh.1.ne']
   omega
 
 /-- Test a quarter via the degree from x²+x^floor(7n/4). -/
-theorem quarter_iff_sparse_degree {n:ℕ} (hn : 4 ≤ n) :
-    n+8 ≤ 4*F n ↔
-      2^(2*n+2) ≤ δ^[n] (4 ^^^ 2^(7*n/4)) := by
+theorem quarter_iff_sparse_degree {n:ℕ} (hn : 4≤n) :
+    n+8≤4*F n ↔
+      2^(2*n+2)≤δ^[n] (4 ^^^ 2^(7*n/4)) := by
   rw [← budget_iff_sparse_degree n _ (by omega)]
   omega
 
 theorem density_of_sparse_degree
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      2^(2*q+2) ≤ δ^[q] (4 ^^^ 2^(7*q/4)) ∧
-      2^(2*(3*q)+2) ≤ δ^[3*q] (4 ^^^ 2^(7*(3*q)/4))) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      2^(2*q+2)≤δ^[q] (4 ^^^ 2^(7*q/4)) ∧
+      2^(2*(3*q)+2)≤δ^[3*q] (4 ^^^ 2^(7*(3*q)/4))) : S0102 := by
   obtain ⟨E,hE⟩ := h
   refine density_of_quarter_checkpoints ⟨max E 2, fun e he => ?_⟩
-  have heE : E ≤ e := (le_max_left ..).trans he
-  have he2 : 2 ≤ e := (le_max_right ..).trans he
-  have hq : 4 ≤ (2:ℕ)^e := pow2_mono he2
+  have heE : E≤e := (le_max_left ..).trans he
+  have he2 : 2≤e := (le_max_right ..).trans he
+  have hq : 4≤(2:ℕ)^e := pow2_mono he2
   constructor
   · apply (quarter_iff_sparse_degree (n:=2*2^e) (by omega)).mpr
     simpa only [pow_succ' 2 e] using (hE (e+1) (by omega)).1
   · exact (quarter_iff_sparse_degree (n:=3*2^e) (by omega)).mpr (hE e heE).2
 
-private theorem P_iter_pow_two (e v:ℕ) :
-    (P₇)^[2^e] v = v ^^^ 2^(2^e)*v ^^^ 2^(2*2^e)*v := by
+private lemma P_iter_pow_two (e v:ℕ) :
+    (P₇)^[2^e] v=v ^^^ 2^(2^e)*v ^^^ 2^(2*2^e)*v := by
   let q := (2:ℕ)^e
   have hf := linear_factored q 0 v
-  simp only [Nat.add_zero,pow_zero,one_mul] at hf
-  rw [← hf, linear_pow, jump, shiftRight_eq_div_pow, shiftRight_eq_div_pow]
-  change 2^(2*q)*v ^^^ (2^(2*q)*v/2^q) ^^^ (2^(2*q)*v/2^(q+q)) = _
+  simp only [add_zero,pow_zero,one_mul] at hf
+  rw [← hf,linear_pow,jump,shr_div,shr_div]
+  change 2^(2*q)*v ^^^ (2^(2*q)*v/2^q) ^^^ (2^(2*q)*v/2^(q+q))=_
   rw [← two_mul q, Nat.mul_div_cancel_left _ (by positivity)]
-  have hd : 2^(2*q)*v/2^q = 2^q*v := by
+  have hd : 2^(2*q)*v/2^q=2^q*v := by
     rw [two_mul, pow_add, mul_assoc, Nat.mul_div_cancel_left _ (by positivity)]
-  rw [hd, S0018Aux.xor_comm (2^(2*q)*v) (2^q*v), S0018Aux.xor_right_comm,
-    S0018Aux.xor_comm (2^q*v) v]
+  rw [hd,xor_comm₇ (2^(2*q)*v) (2^q*v),xor_right_comm₇,
+    xor_comm₇ (2^q*v) v]
 
-private theorem pow_mul_xor (s a b:ℕ) : 2^s*(a ^^^ b) = 2^s*a ^^^ 2^s*b := by
+private lemma pow_mul_xor (s a b:ℕ) : 2^s*(a ^^^ b)=2^s*a ^^^ 2^s*b := by
   induction s with
   | zero => simp
   | succ s ih => rw [pow_succ', mul_assoc, ih, two_mul_xor, ← mul_assoc, ← mul_assoc]
 
-private theorem P_iter_three_pow_two (e:ℕ) :
+private lemma P_iter_three_pow_two (e:ℕ) :
     let q := (2:ℕ)^e
-    (P₇)^[3*q] 1 = 1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q) := by
+    (P₇)^[3*q] 1=1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q) := by
   let q := (2:ℕ)^e
-  change (P₇)^[3*q] 1 = _
-  have hd : 2^(e+1) = 2*q := pow_succ' ..
+  change (P₇)^[3*q] 1=_
+  have hd : 2^(e+1)=2*q := pow_succ' ..
   conv_lhs =>
-    rw [show 3*q = 2^(e+1)+2^e by rw [hd]; dsimp [q]; omega,
-      iterate_add_apply, P_iter_pow_two e 1, P_iter_pow_two (e+1), hd]
-  simp only [Nat.mul_one, pow_mul_xor, ← pow_add]
+    rw [show 3*q=2^(e+1)+2^e by rw [hd]; dsimp [q]; omega,
+      iter_add,P_iter_pow_two e 1,P_iter_pow_two (e+1),hd]
+  simp only [mul_one,pow_mul_xor,← pow_add]
   change (1 ^^^ 2^q ^^^ 2^(2*q)) ^^^ (2^(2*q) ^^^ 2^(2*q+q) ^^^ 2^(2*q+2*q)) ^^^
-    (2^(2*(2*q)) ^^^ 2^(2*(2*q)+q) ^^^ 2^(2*(2*q)+2*q)) = _
-  rw [show 2*q+q = 3*q by omega, show 2*q+2*q = 4*q by omega,
-    show 2*(2*q) = 4*q by omega, show 4*q+q = 5*q by omega,
-    show 4*q+2*q = 6*q by omega]
+    (2^(2*(2*q)) ^^^ 2^(2*(2*q)+q) ^^^ 2^(2*(2*q)+2*q))=_
+  rw [show 2*q+q=3*q by omega,show 2*q+2*q=4*q by omega,
+    show 2*(2*q)=4*q by omega, show 4*q+q=5*q by omega,
+    show 4*q+2*q=6*q by omega]
   have cancel (a b c d u f g:ℕ) :
-      (a ^^^ b ^^^ c) ^^^ (c ^^^ d ^^^ u) ^^^ (u ^^^ f ^^^ g) = a ^^^ b ^^^ d ^^^ f ^^^ g := by
-    simp only [xor_assoc, ← xor_assoc c c, S0018Aux.xor_self, zero_xor,
+      (a ^^^ b ^^^ c) ^^^ (c ^^^ d ^^^ u) ^^^ (u ^^^ f ^^^ g)=a ^^^ b ^^^ d ^^^ f ^^^ g := by
+    simp only [xor_assoc,← xor_assoc c c,xor_self₇,zero_xor,
       ← xor_assoc u u]
   exact cancel ..
 
 /-- Three- and five-bit endpoint masks suffice. -/
 theorem density_of_sparse_pairs
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      (∃ s ≥ 2, δ^[q] 4 ^^^ δ^[q] (4 ^^^ 2^(7*q/4)) =
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      (∃ s≥2,δ^[q] 4 ^^^ δ^[q] (4 ^^^ 2^(7*q/4)) =
         2^s*(1 ^^^ 2^q ^^^ 2^(2*q))) ∧
-      (∃ s ≥ 2, δ^[3*q] 4 ^^^ δ^[3*q] (4 ^^^ 2^(7*(3*q)/4)) =
-        2^s*(1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q)))) : Collatz.S.S0102 := by
+      (∃ s≥2,δ^[3*q] 4 ^^^ δ^[3*q] (4 ^^^ 2^(7*(3*q)/4)) =
+        2^s*(1 ^^^ 2^q ^^^ 2^(3*q) ^^^ 2^(5*q) ^^^ 2^(6*q)))) : S0102 := by
   obtain ⟨E,hE⟩ := h
   refine density_of_quarter_checkpoints ⟨E, fun e he => ?_⟩
   constructor
   · have hh := (hE (e+1) (by omega)).1
     rw [← pow_succ', quarter_iff_endpoint, P_iter_pow_two]
-    simpa only [Nat.mul_one] using hh
+    simpa only [mul_one] using hh
   · rw [quarter_iff_endpoint, P_iter_three_pow_two]
     exact (hE e he).2
 
-private theorem no_parent_orbit {v:ℕ} (hv : modP v = (false,false)) (ho : v%2 = 1) :
+private lemma no_parent_orbit {v:ℕ} (hv : modP v=(false,false)) (ho : v%2=1) :
     Injective (fun i : ℕ => δ^[i] v) := by
-  have root (b:ℕ) : δ b ≠ v := by
+  have root (b:ℕ) : δ b≠v := by
     intro hb
     have hh := digit_remainder b
     rw [hb, hv] at hh
-    have hz : b%4 = 0 := by
-      generalize he : b%4 = d at hh ⊢
-      have hlt : d < 4 := he ▸ mod_lt _ (by decide)
+    have hz : b%4=0 := by
+      generalize he : b%4=d at hh ⊢
+      have hlt : d<4 := he ▸ mod_lt _ (by decide)
       interval_cases d <;> first | rfl | revert hh; decide +kernel
     rw [digitStep, ite_eq_left hz] at hb
     omega
   intro i j hij
-  wlog hle : i ≤ j generalizing i j
+  wlog hle : i≤j generalizing i j
   · exact (this hij.symm (by omega)).symm
   obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hle
-  change δ^[i] v = δ^[i+d] v at hij
-  rw [iterate_add_apply] at hij
+  change δ^[i] v=δ^[i+d] v at hij
+  rw [iter_add] at hij
   have he := (digitStep_injective.iterate i) hij
   cases d with
   | zero => rfl
   | succ d =>
-    rw [iterate_succ_apply'] at he
+    rw [iter_succ'] at he
     exact (root _ he.symm).elim
 
-private theorem adjacent_shift (s a:ℕ) : adjacent (2^s*a) = 2^s*adjacent a := by
+private lemma adjacent_shift (s a:ℕ) : adjacent (2^s*a)=2^s*adjacent a := by
   induction s with
   | zero => simp
   | succ s ih => rw [pow_succ', mul_assoc, adjacent_double, ih, mul_assoc]
 
 /-- An injective shadow can wait arbitrarily long. -/
 theorem divergent_shadow (N L:ℕ) : ∃ u : ℕ,
-    (∃ s a : ℕ, N ≤ s ∧ 0 < a ∧ u = 2 ^^^ (2*(2^s*P₇ (P₇ a)))) ∧
+    (∃ s a : ℕ, N≤s ∧ 0<a ∧ u=2 ^^^ (2*(2^s*P₇ (P₇ a)))) ∧
     Injective (fun t : ℕ => δ^[t] (boundaryWord u)) ∧
-    (∀ j ≤ N, (δ^[j] (boundaryWord u))%4 = (δ^[j] 4)%4) ∧
-    (∀ j ≤ L, (δ^[N+1+j] (boundaryWord u))%4 ≠ 0) := by
+    (∀ j≤N,(δ^[j] (boundaryWord u))%4=(δ^[j] 4)%4) ∧
+    (∀ j≤L,(δ^[N+1+j] (boundaryWord u))%4≠0) := by
   let n := N+2
-  let K := bitsUsed n 7+1
+  let K := μ n 7+1
   let v := δ^[n] 7
-  let c := if v%2 = 0 then 2 else 1
-  have hc : c = 1 ∨ c = 2 := by dsimp [c]; split <;> simp
-  have hpar : v%2 = c%2 := by dsimp [c]; split <;> omega
-  have hdiff : v ^^^ c = 2*((v ^^^ c)/2) := by
+  let c := if v%2=0 then 2 else 1
+  have hc : c=1 ∨ c=2 := by dsimp [c]; split <;> simp
+  have hpar : v%2=c%2 := by dsimp [c]; split <;> omega
+  have hdiff : v ^^^ c=2*((v ^^^ c)/2) := by
     have := (low_bits_eq 1 v c).mpr hpar
     omega
-  let k := bitsUsed L c+2
+  let k := μ L c+2
   let g := fun a => (P₇)^[n+1] (adjacent a)
   let y := (v ^^^ c)/2
   obtain ⟨a,hres⟩ := bit_residue_surjective g
     (fun a b => by simp only [g, adjacent_xor, P_iter_xor])
     (fun a => by simp only [g, adjacent_double, P_iter_double])
     (fun a => by simp only [g, P_iter_parity, adjacent_parity]) (k+1) (2^k+y%2^k)
-  have hy := mod_lt y (by positivity : 0 < 2^k)
-  have hcap : 2^k+y%2^k < 2^(k+1) := by rw [pow_succ 2 k]; omega
+  have hy := mod_lt y (by positivity : 0<2^k)
+  have hcap : 2^k+y%2^k<2^(k+1) := by rw [pow_succ 2 k]; omega
   rw [mod_eq_of_lt hcap] at hres
-  have ha : g a%2^k = y%2^k := by
+  have ha : g a%2^k=y%2^k := by
     have hh := congrArg (fun z => z%2^k) hres
-    simpa only [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (Nat.le_succ k)),
+    simpa only [Nat.mod_mod_of_dvd _ (pow_dvd 2 (Nat.le_succ k)),
       Nat.add_mod_left, mod_mod] using hh
-  have ha_pos : 0 < a := by
+  have ha_pos : 0<a := by
     by_contra! hn
-    have gh : g a = 0 := by
-      have h₀ : a = 0 := by omega
-      simpa only [g,h₀,show adjacent 0 = 0 by decide] using
+    have gh : g a=0 := by
+      have h₀ : a=0 := by omega
+      simpa only [g,h₀,show adjacent 0=0 by decide] using
         iterate_fixed (clMul_zero_right 7) (n+1)
     rw [gh, Nat.zero_mod] at hres
-    have : 0 < (2:ℕ)^k := by positivity
+    have : 0<(2:ℕ)^k := by positivity
     omega
   let parent := 3 ^^^ (2^K*P₇ a)
   let u := wordStep parent
   let z := boundaryWord parent
-  have hz : z = 7 ^^^ (2^K*P₇ (adjacent a)) := by
+  have hz : z=7 ^^^ (2^K*P₇ (adjacent a)) := by
     dsimp only [z,parent]
     rw [boundary_xor, adjacent_shift, adjacent_mul_seven]
     rfl
-  have hroot : modP z = (false,false) := by
-    have hmul : z = P₇ (1 ^^^ (2^K*adjacent a)) := by
-      rw [hz, clMul_xor_right, clMul_pow_two, show P₇ 1 = 7 by decide +kernel]
+  have hroot : modP z=(false,false) := by
+    have hmul : z=P₇ (1 ^^^ (2^K*adjacent a)) := by
+      rw [hz,clMul_xor_right,clMul_pow_two,show P₇ 1=7 by decide +kernel]
     rw [hmul, modP_clMul_seven]
-  have hodd : z%2 = 1 := by
+  have hodd : z%2=1 := by
     rw [hz, mod_two_xor]
-    have h2 : 2^K*P₇ (adjacent a)%2 = 0 := by
+    have h2 : 2^K*P₇ (adjacent a)%2=0 := by
       dsimp only [K]; rw [pow_succ', mul_assoc]; omega
     rw [h2]
     decide
-  have hzu : boundaryWord u = δ z := boundary_step parent
+  have hzu : boundaryWord u=δ z := boundary_step parent
   have hinj := no_parent_orbit hroot hodd
   refine ⟨u, ?_, ?_, ?_, ?_⟩
   · let s := K-3
-    have hbits : n ≤ bitsUsed n 7 := (bitsUsed_strict 7).id_le n
-    have hbound : N ≤ s := by dsimp [s,K,n] at *; omega
-    have hK : K = (s+1)+2 := by dsimp [s,K,n] at *; omega
-    have htail : 2^K*P₇ a = 4*(2^(s+1)*P₇ a) := by rw [hK,pow_add]; ring
-    have hparent : parent = 3+4*(2^(s+1)*P₇ a) := by
+    have hbits : n≤μ n 7 := (bitsUsed_strict 7).id_le n
+    have hbound : N≤s := by dsimp [s,K,n] at *; omega
+    have hK : K=(s+1)+2 := by dsimp [s,K,n] at *; omega
+    have htail : 2^K*P₇ a=4*(2^(s+1)*P₇ a) := by rw [hK,pow_add]; ring
+    have hparent : parent=3+4*(2^(s+1)*P₇ a) := by
       dsimp only [parent]
       rw [htail, xor_eq_add_of_lt_four (by decide)]
     refine ⟨s,a,hbound,ha_pos,?_⟩
     dsimp only [u]
-    rw [hparent, wordStep_split _ _ (by decide), ite_eq_right (by decide : 3 ≠ 2),
-      show wordStep 3 = 2 by decide, clMul_pow_two, pow_succ', mul_assoc]
+    rw [hparent,wordStep_split _ _ (by decide),ite_eq_right (by decide : 3≠2),
+      show wordStep 3=2 by decide,clMul_pow_two,pow_succ',mul_assoc]
   · intro i j heq
-    change δ^[i] (boundaryWord u) = δ^[j] (boundaryWord u) at heq
-    rw [hzu, ← iterate_succ_apply, ← iterate_succ_apply] at heq
+    change δ^[i] (boundaryWord u)=δ^[j] (boundaryWord u) at heq
+    rw [hzu,← iter_succ,← iter_succ] at heq
     exact Nat.succ.inj (hinj heq)
   · have hs := bitsUsed_strict 7 (Nat.lt_succ_self (N+1))
-    have hK : bitsUsed (N+1) 7+2 ≤ K := by
-      change bitsUsed (N+1) 7 < bitsUsed (N+2) 7 at hs
+    have hK : μ (N+1) 7+2≤K := by
+      change μ (N+1) 7<μ (N+2) 7 at hs
       dsimp [K,n]; omega
-    have hmod : 7%2^(bitsUsed (N+1) 7+2) = z%2^(bitsUsed (N+1) 7+2) := by
-      rw [← low_bits_eq, hz, ← xor_assoc, S0018Aux.xor_self, zero_xor]
-      exact (Nat.pow_dvd_pow 2 hK).trans (dvd_mul_right ..)
+    have hmod : 7%2^(μ (N+1) 7+2)=z%2^(μ (N+1) 7+2) := by
+      rw [← low_bits_eq,hz,← xor_assoc,xor_self₇,zero_xor]
+      exact (pow_dvd 2 hK).trans (dvd_mul_right ..)
     intro j hj
     have := (digit_prefix_iff (N+1) 7 z).mpr hmod (j+1) (by omega)
-    rw [iterate_succ_apply, iterate_succ_apply,
-      show δ 7 = 4 by decide +kernel, ← hzu] at this
+    rw [iter_succ,iter_succ,
+      show δ 7=4 by decide +kernel,← hzu] at this
     exact this.symm
-  · have hend : δ^[n] z = v ^^^ (2*g a) := by
+  · have hend : δ^[n] z=v ^^^ (2*g a) := by
       rw [hz, digit_tail_transport n 7 1 _ (by decide)]
       rfl
-    have hmod : (δ^[n] z)%2^k = c%2^k := by
+    have hmod : (δ^[n] z)%2^k=c%2^k := by
       rw [hend, xor_scaled_low k v (g a) ((v ^^^ c)/2) ha, ← hdiff,
-        ← xor_assoc, S0018Aux.xor_self, zero_xor]
-    have hfix : δ c = c := by rcases hc with h | h <;> rw [h] <;> decide +kernel
-    have hnz : c%4 ≠ 0 := by omega
+        ← xor_assoc,xor_self₇,zero_xor]
+    have hfix : δ c=c := by rcases hc with h | h <;> rw [h] <;> decide +kernel
+    have hnz : c%4≠0 := by omega
     intro j hj
     have hh := (digit_prefix_iff L c (δ^[n] z)).mpr hmod.symm j hj
-    have hfixiter : δ^[j] c = c := iterate_fixed hfix j
+    have hfixiter : δ^[j] c=c := iterate_fixed hfix j
     rw [hfixiter] at hh
-    rw [hzu, ← iterate_succ_apply, show (N+1+j).succ = j+n by dsimp [n]; omega,
-      iterate_add_apply, ← hh]
+    rw [hzu,← iter_succ,show (N+1+j).succ=j+n by dsimp [n]; omega,
+      iter_add,← hh]
     exact hnz
 
 private def elapsed (x : State × ℕ) : ℕ → ℕ
   | 0 => 0
   | i+1 => elapsed x i+step3Steps (step3^[i] x)
 
-private theorem lift_elapsed (x : State × ℕ) (i:ℕ) :
-    CL7^[elapsed x i] (lift x) = lift (step3^[i] x) := by
+private lemma lift_elapsed (x : State × ℕ) (i:ℕ) :
+    CL7^[elapsed x i] (lift x)=lift (step3^[i] x) := by
   induction i with
   | zero => rfl
   | succ i ih =>
-    rw [elapsed, Nat.add_comm, iterate_add_apply, ih, lift_step3,
-      iterate_succ_apply']
+    rw [elapsed,add_comm,iter_add,ih,lift_step3,
+      iter_succ']
 
-private theorem odds_elapsed (x : State × ℕ) (i:ℕ) :
+private lemma odds_elapsed (x : State × ℕ) (i:ℕ) :
     oddCount CL7 (lift x) (elapsed x i)+stateOffset x.1 =
       4*i+stateOffset (step3^[i] x).1 := by
   induction i with
   | zero => rfl
   | succ i ih =>
-    rw [elapsed, count_add, lift_elapsed, iterate_succ_apply']
+    rw [elapsed,count_add,lift_elapsed,iter_succ']
     have h := block_count (step3^[i] x)
     omega
 
-private theorem elapsed_bounds (x : State × ℕ) (i:ℕ) :
-    4*i ≤ elapsed x i ∧ elapsed x i ≤ 8*i := by
+private lemma elapsed_bounds (x : State × ℕ) (i:ℕ) :
+    4*i≤elapsed x i ∧ elapsed x i≤8*i := by
   induction i with
   | zero => exact ⟨le_rfl, le_rfl⟩
   | succ i ih =>
     have := step_length (step3^[i] x)
     rw [elapsed]; omega
 
-private theorem elapsed_long_tail (x : State × ℕ) (n l:ℕ)
-    (h : ∀ j < l, step3Steps (step3^[n+j] x) = 8) :
-    elapsed x (n+l) = elapsed x n+8*l := by
+private lemma elapsed_long_tail (x : State × ℕ) (n l:ℕ)
+    (h : ∀ j<l,step3Steps (step3^[n+j] x)=8) :
+    elapsed x (n+l)=elapsed x n+8*l := by
   induction l with
   | zero => simp
   | succ l ih =>
     rw [Nat.add_succ, elapsed, ih (fun j hj => h j (by omega)), h l (by omega)]
     omega
 
-private theorem lift_boundary (x : State × ℕ) (i:ℕ) :
-    boundaryWord (pack (proj (step3^[i] x))) = δ^[i] (boundaryWord (pack (proj x))) := by
+private lemma lift_boundary (x : State × ℕ) (i:ℕ) :
+    boundaryWord (pack (proj (step3^[i] x)))=δ^[i] (boundaryWord (pack (proj x))) := by
   induction i with
   | zero => rfl
   | succ i ih =>
-    rw [iterate_succ_apply', proj_step3, pack_step, boundary_step, ih,
-      iterate_succ_apply']
+    rw [iter_succ',proj_step3,pack_step,boundary_step,ih,
+      iter_succ']
 
-private theorem lift_unbounded (x : State × ℕ)
+private lemma lift_unbounded (x : State × ℕ)
     (h : Injective (fun i : ℕ => δ^[i] (boundaryWord (pack (proj x))))) :
-    ∀ B : ℕ, ∃ t, B < CL7^[t] (lift x) := by
+    ∀ B : ℕ,∃ t,B<CL7^[t] (lift x) := by
   intro B
   by_contra! hb
   have hm : ∀ i ∈ range (B+2), lift (step3^[i] x) ∈ range (B+1) := by
@@ -1776,58 +1763,58 @@ private theorem lift_unbounded (x : State × ℕ)
     rw [mem_range, ← lift_elapsed]
     exact Nat.lt_succ_of_le (hb _)
   obtain ⟨i,_,j,_,hne,he⟩ := exists_ne_map_eq_of_card_lt_of_maps_to
-    (by simp : (range (B+1)).card < (range (B+2)).card) hm
+    (by simp : (range (B+1)).card<(range (B+2)).card) hm
   apply hne
   apply h
-  change δ^[i] _ = δ^[j] _
+  change δ^[i] _=δ^[j] _
   rw [← lift_boundary, ← lift_boundary, lift_injective he]
 
-private theorem expand4_shift (s a:ℕ) : expand4 (2^s*a) = 2^(4*s)*expand4 a := by
+private lemma expand4_shift (s a:ℕ) : expand4 (2^s*a)=2^(4*s)*expand4 a := by
   induction s with
   | zero => simp
   | succ s ih =>
-    rw [pow_succ', mul_assoc, expand4_two_mul, ih, show 4*(s+1) = 4+4*s by omega, pow_add]
+    rw [pow_succ',mul_assoc,expand4_two_mul,ih,show 4*(s+1)=4+4*s by omega,pow_add]
     ring
 
-private theorem clMul_shift (c s a:ℕ) : clMul c (2^s*a) = 2^s*clMul c a := by
+private lemma clMul_shift (c s a:ℕ) : clMul c (2^s*a)=2^s*clMul c a := by
   induction s with
   | zero => simp
   | succ s ih => rw [pow_succ', mul_assoc, clMul_two_mul_right, ih, mul_assoc]
 
-private theorem raw_parity_prefix (n a b:ℕ) (h : a%2^n = b%2^n) :
-    ∀ j < n, (CL7^[j] a)%2 = (CL7^[j] b)%2 := by
+private lemma raw_parity_prefix (n a b:ℕ) (h : a%2^n=b%2^n) :
+    ∀ j<n,(CL7^[j] a)%2=(CL7^[j] b)%2 := by
   induction n generalizing a b with
   | zero => omega
   | succ n ih =>
-    have hpar : a%2 = b%2 := ModEq.of_dvd (dvd_pow_self 2 (by omega)) h
-    have hd (v:ℕ) : (v/2)%2^n = (v%2^(n+1))/2 := by
+    have hpar : a%2=b%2 := ModEq.of_dvd (dvd_pow_self 2 (by omega)) h
+    have hd (v:ℕ) : (v/2)%2^n=(v%2^(n+1))/2 := by
       rw [pow_succ', Nat.mod_mul_right_div_self]
-    have hm (c:ℕ) : (c*a)%2^(n+1) = (c*b)%2^(n+1) := by
+    have hm (c:ℕ) : (c*a)%2^(n+1)=(c*b)%2^(n+1) := by
       rw [Nat.mul_mod, h, ← Nat.mul_mod]
-    have hs : (CL7 a)%2^n = (CL7 b)%2^n := by
+    have hs : (CL7 a)%2^n=(CL7 b)%2^n := by
       unfold CL7
       rw [hpar]
-      split <;> simp only [hd, xor_mod_two_pow, h, hm]
+      split <;> simp only [hd,xor_mod,h,hm]
     intro j hj
     cases j with
     | zero => exact hpar
-    | succ j => simpa only [iterate_succ_apply] using ih _ _ hs j (by omega)
+    | succ j => simpa only [iter_succ] using ih _ _ hs j (by omega)
 
-private theorem lift_low_byte (s : State) (a:ℕ) :
-    (lift (s,a))%2^8 = (lift (s,a%4))%2^8 := by
-  have ha : a = a%4 ^^^ (4*(a/4)) := by
+private lemma lift_low_byte (s : State) (a:ℕ) :
+    (lift (s,a))%2^8=(lift (s,a%4))%2^8 := by
+  have ha : a=a%4 ^^^ (4*(a/4)) := by
     rw [xor_eq_add_of_lt_four (mod_lt _ (by decide))]; omega
   have hm (c m:ℕ) : (c ^^^ clMul m (expand4 a))%2^8 =
       (c ^^^ clMul m (expand4 (a%4)))%2^8 := by
-    have hscale : clMul m (256*expand4 (a/4)) = 256*clMul m (expand4 (a/4)) :=
+    have hscale : clMul m (256*expand4 (a/4))=256*clMul m (expand4 (a/4)) :=
       clMul_shift m 8 (expand4 (a/4))
     conv_lhs => rw [ha, expand4_xor, expand4_four_mul, clMul_xor_right,
-      hscale, ← xor_assoc, xor_mod_two_pow]
-    rw [show (2:ℕ)^8 = 256 by decide, Nat.mul_mod_right, xor_zero]
+      hscale,← xor_assoc,xor_mod]
+    rw [show (2:ℕ)^8=256 by decide,Nat.mul_mod_right,xor_zero]
   cases s <;> apply hm
 
-private theorem lift_local_count (s : State) (a r:ℕ) (hr : r ≤ 8) :
-    oddCount CL7 (lift (s,a)) r = oddCount CL7 (lift (s,a%4)) r := by
+private lemma lift_local_count (s : State) (a r:ℕ) (hr : r≤8) :
+    oddCount CL7 (lift (s,a)) r=oddCount CL7 (lift (s,a%4)) r := by
   induction r with
   | zero => rfl
   | succ r ih =>
@@ -1836,57 +1823,57 @@ private theorem lift_local_count (s : State) (a r:ℕ) (hr : r ≤ 8) :
 
 /-- Worst prefix correction by state and low digit. -/
 def phaseFee : State → Fin 4 → ℕ
-  | .s0, a => if a.val%2 = 0 then 6 else 4
+  | .s0, a => if a.val%2=0 then 6 else 4
   | .s1, a => match a.val with | 0 => 2 | 1 => 8 | 2 => 3 | _ => 0
   | .s2, a => match a.val with | 0 => 0 | 1 => 8 | 2 => 8 | _ => 5
 
-private theorem phase_certificate (s : State) (a : Fin 4) :
-    (∀ r : Fin 8, r.val < step3Steps (s,a.val) →
-      11*r.val+20 ≤ 4*phaseFee s a+20*stateOffset s+20*oddCount CL7 (lift (s,a.val)) r.val+7) ∧
-    (∃ r : Fin 8, r.val < step3Steps (s,a.val) ∧
-      4*phaseFee s a+20*stateOffset s+20*oddCount CL7 (lift (s,a.val)) r.val+7 < 11*r.val+24) := by
+private lemma phase_certificate (s : State) (a : Fin 4) :
+    (∀ r : Fin 8, r.val<step3Steps (s,a.val) →
+      11*r.val+20≤4*phaseFee s a+20*stateOffset s+20*oddCount CL7 (lift (s,a.val)) r.val+7) ∧
+    (∃ r : Fin 8, r.val<step3Steps (s,a.val) ∧
+      4*phaseFee s a+20*stateOffset s+20*oddCount CL7 (lift (s,a.val)) r.val+7<11*r.val+24) := by
   cases s <;> revert a <;> decide +kernel
 
 def blockFee (i:ℕ) : ℕ :=
-  phaseFee (blockState i).1 ⟨(blockState i).2%4, mod_lt _ (by decide)⟩
+  phaseFee (B₇ i).1 ⟨(B₇ i).2%4,mod_lt _ (by decide)⟩
 
-private theorem blockFee_le (i:ℕ) : blockFee i ≤ 8 := by
-  have hf (s : State) (a : Fin 4) : phaseFee s a ≤ 8 := by
+private lemma blockFee_le (i:ℕ) : blockFee i≤8 := by
+  have hf (s : State) (a : Fin 4) : phaseFee s a≤8 := by
     cases s <;> revert a <;> decide
   apply hf
 
-private theorem entire_block_iff (i:ℕ) :
-    (∀ r < step3Steps (blockState i),
-      11*(T₇ i+r) ≤ 20*O (T₇ i+r)) ↔
-    2*i+blockFee i ≤ 11*F i+5 := by
-  let s := (blockState i).1
-  let a := (blockState i).2
+private lemma entire_block_iff (i:ℕ) :
+    (∀ r<step3Steps (B₇ i),
+      11*(T₇ i+r)≤20*O (T₇ i+r)) ↔
+    2*i+blockFee i≤11*F i+5 := by
+  let s := (B₇ i).1
+  let a := (B₇ i).2
   let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
-  have hs : blockState i = (s,a) := rfl
-  have hl : step3Steps (blockState i) = step3Steps (s,d.val) := by
+  have hs : B₇ i=(s,a) := rfl
+  have hl : step3Steps (B₇ i)=step3Steps (s,d.val) := by
     rw [hs]; dsimp only [d]; cases s <;> simp [step3Steps, Nat.mod_mod_of_dvd]
-  have hlen := step_length (blockState i)
+  have hlen := step_length (B₇ i)
   obtain ⟨hc,⟨r,hr,hw⟩⟩ := phase_certificate s d
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
-  have hp (j:ℕ) (hj : j ≤ 8) : O (T₇ i+j) =
+  have hp (j:ℕ) (hj : j≤8) : O (T₇ i+j) =
       2+4*i+stateOffset s+oddCount CL7 (lift (s,d.val)) j := by
     rw [count_add, odd_identity, reaches_block, hs, lift_local_count s a j hj]
-  change _ ↔ 2*i+phaseFee s d ≤ 11*F i+5
+  change _ ↔ 2*i+phaseFee s d≤11*F i+5
   constructor
   · intro hh
     specialize hh r.val (hl ▸ hr)
     rw [hp r.val (by omega)] at hh
     omega
   · intro hh j hj
-    have hj8 : j < 8 := by omega
+    have hj8 : j<8 := by omega
     have hb := hc ⟨j,hj8⟩ (hl ▸ hj)
     dsimp only at hb
     rw [hp j hj8.le]
     omega
 
 theorem density_iff_phase_budget :
-    Collatz.S.S0102 ↔ ∃ I : ℕ, ∀ i ≥ I, 2*i+blockFee i ≤ 11*F i+5 := by
+    S0102 ↔ ∃ I : ℕ, ∀ i≥I, 2*i+blockFee i≤11*F i+5 := by
   constructor
   · rintro ⟨K,hK⟩
     refine ⟨K,fun i hi => (entire_block_iff i).mp (fun r _ => hK _ ?_)⟩
@@ -1903,14 +1890,14 @@ theorem density_iff_phase_budget :
       exact (not_lt.mpr ((blockTime_mono (Nat.succ_le_of_lt hlt)).trans hk)) hj
     rw [blockTime] at hj
     have hh := (entire_block_iff i).mpr (hI i hii) (k-T₇ i) (by omega)
-    rwa [show T₇ i+(k-T₇ i) = k by omega] at hh
+    rwa [show T₇ i+(k-T₇ i)=k by omega] at hh
 
 theorem density_iff_phase_degree :
-    Collatz.S.S0102 ↔ ∃ I : ℕ, ∀ i ≥ I,
-      2^(2*i+2) ≤ δ^[i] (4 ^^^ 2^((20*i+27-blockFee i)/11)) := by
+    S0102 ↔ ∃ I : ℕ, ∀ i≥I,
+      2^(2*i+2)≤δ^[i] (4 ^^^ 2^((20*i+27-blockFee i)/11)) := by
   have heq (i:ℕ) (hi : 2 ≤ i) :
-      (2*i+blockFee i ≤ 11*F i+5) ↔
-      2^(2*i+2) ≤ δ^[i] (4 ^^^ 2^((20*i+27-blockFee i)/11)) := by
+      (2*i+blockFee i≤11*F i+5) ↔
+      2^(2*i+2)≤δ^[i] (4 ^^^ 2^((20*i+27-blockFee i)/11)) := by
     have hh := blockFee_le i
     rw [← budget_iff_sparse_degree i _ (by omega)]
     omega
@@ -1921,7 +1908,7 @@ theorem density_iff_phase_degree :
 
 /-- The worst phase costs three units of slack. -/
 theorem density_of_fastCount_margin_three
-    (h : ∃ I : ℕ, ∀ i ≥ I, 2*i+3 ≤ 11*F i) : Collatz.S.S0102 := by
+    (h : ∃ I : ℕ, ∀ i≥I, 2*i+3≤11*F i) : S0102 := by
   obtain ⟨I,hI⟩ := h
   refine density_iff_phase_budget.mpr ⟨I,fun i hi => ?_⟩
   have := blockFee_le i
@@ -1929,76 +1916,76 @@ theorem density_of_fastCount_margin_three
   omega
 
 theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
-    seed ≠ 71 ∧ seed%2^N = 71%2^N ∧
-    (∀ j < N, (CL7^[j] seed)%2 = (CL7^[j] 71)%2) ∧
-    (∀ B : ℕ, ∃ t, B < CL7^[t] seed) ∧
-    ∀ k, 8*N+11 ≤ k → k ≤ H →
-      k ≤ 2*oddCount CL7 seed k+6 ∧ 2*oddCount CL7 seed k ≤ k+4*N+14 := by
+    seed≠71 ∧ seed%2^N=71%2^N ∧
+    (∀ j<N,(CL7^[j] seed)%2=(CL7^[j] 71)%2) ∧
+    (∀ B : ℕ,∃ t,B<CL7^[t] seed) ∧
+    ∀ k, 8*N+11≤k → k≤H →
+      k≤2*oddCount CL7 seed k+6 ∧ 2*oddCount CL7 seed k≤k+4*N+14 := by
   let l := H+1
   obtain ⟨u,⟨s,a,hs,ha,hu⟩,hinj,_,hlong⟩ := divergent_shadow N l
   let b := 2^s*P₇ a
   let x : State × ℕ := (.s0, 1 ^^^ P₇ b)
-  have hx : pack (proj x) = u := by
+  have hx : pack (proj x)=u := by
     rw [hu]
-    change (if false then 1 else 0) ^^^ (2*(1 ^^^ P₇ b)) = _
+    change (if false then 1 else 0) ^^^ (2*(1 ^^^ P₇ b))=_
     rw [clMul_pow_two (a:=P₇ a), two_mul_xor]
-    simp only [Bool.false_eq_true, ↓reduceIte, zero_xor, Nat.mul_one]
+    simp only [Bool.false_eq_true,↓reduceIte,zero_xor,mul_one]
   let seed := 71 ^^^ clMul 18200 (expand4 b)
-  have hstart : CL7^[3] seed = lift x := by
+  have hstart : CL7^[3] seed=lift x := by
     have h := CL7_iter_affine 3 (71,18200) (expand4 b) (by decide +kernel)
-    change CL7^[3] seed = _ at h
+    change CL7^[3] seed=_ at h
     rw [h]
     change (symStep^[3] (71,18200)).1 ^^^ clMul (symStep^[3] (71,18200)).2 (expand4 b) =
       10 ^^^ clMul 175 (expand4 (1 ^^^ P₇ b))
     rw [expand4_xor, clMul_xor_right, clMul_expand4_1, clMul_expand4_clMul7,
-      ← xor_assoc, show (symStep^[3] (71,18200)) = (165,42335) by decide +kernel]
+      ← xor_assoc,show (symStep^[3] (71,18200))=(165,42335) by decide +kernel]
     rfl
-  have ht : ∀ j < l, step3Steps (step3^[N+1+j] x) = 8 := by
+  have ht : ∀ j<l,step3Steps (step3^[N+1+j] x)=8 := by
     intro j hj
     rcases step_length (step3^[N+1+j] x) with hh | hh
     · have hf := (fast_test_proj _).mpr hh
       have hd := (boundary_fast_iff _).mpr hf
-      rw [dvd_iff_mod_eq_zero, lift_boundary, hx] at hd
+      rw [dvd_mod,lift_boundary,hx] at hd
       exact (hlong j hj.le hd).elim
     · exact hh
-  have hseed : seed%2^N = 71%2^N := by
-    change (71 ^^^ clMul 18200 (expand4 (2^s*P₇ a)))%2^N = _
-    rw [expand4_shift, clMul_shift, xor_mod_two_pow]
+  have hseed : seed%2^N=71%2^N := by
+    change (71 ^^^ clMul 18200 (expand4 (2^s*P₇ a)))%2^N=_
+    rw [expand4_shift,clMul_shift,xor_mod]
     have hd : 2^N ∣ 2^(4*s)*clMul 18200 (expand4 (P₇ a)) :=
-      (Nat.pow_dvd_pow 2 (by omega : N ≤ 4*s)).trans (dvd_mul_right ..)
+      (pow_dvd 2 (by omega : N≤4*s)).trans (dvd_mul_right ..)
     rw [Nat.mod_eq_zero_of_dvd hd, xor_zero]
   refine ⟨seed,?_,hseed,raw_parity_prefix N seed 71 hseed,?_,?_⟩
   · intro he
-    rw [he, show CL7^[3] 71 = lift (.s0,1) by decide +kernel] at hstart
+    rw [he,show CL7^[3] 71=lift (.s0,1) by decide +kernel] at hstart
     have hval := congrArg Prod.snd (lift_injective hstart)
-    change 1 = 1 ^^^ P₇ b at hval
-    have hzero : P₇ b = 0 := xor_cancel_left
-      (hval.symm.trans (S0018Aux.xor_zero 1).symm)
+    change 1=1 ^^^ P₇ b at hval
+    have hzero : P₇ b=0 := xor_cancel_left
+      (hval.symm.trans (xor_zero₇ 1).symm)
     have hb := clMul_injective_of_odd (by decide : 7%2=1)
       (hzero.trans (clMul_zero_right 7).symm)
-    have hprod : 2^s*P₇ a = 0 := hb
-    have hpa : P₇ a = 0 := (Nat.mul_eq_zero.mp hprod).resolve_left (by positivity)
+    have hprod : 2^s*P₇ a=0 := hb
+    have hpa : P₇ a=0 := (Nat.mul_eq_zero.mp hprod).resolve_left (by positivity)
     have := clMul_injective_of_odd (by decide : 7%2=1) (hpa.trans (clMul_zero_right 7).symm)
     omega
   · intro B
     obtain ⟨t,hh⟩ := lift_unbounded x (hx ▸ hinj) B
-    exact ⟨t+3, by rwa [iterate_add_apply, hstart]⟩
+    exact ⟨t+3,by rwa [iter_add,hstart]⟩
   · intro k hk hH
     let t := 3+elapsed x (N+1)
     let j := (k-t)/8
     let r := (k-t)%8
     have hb := elapsed_bounds x (N+1)
-    have hj : j ≤ l := by dsimp [j,l]; omega
+    have hj : j≤l := by dsimp [j,l]; omega
     have htime := elapsed_long_tail x (N+1) j (fun a ha => ht a (by omega))
-    have hk' : 3+elapsed x (N+1+j)+r = k := by dsimp [r,j,t] at *; omega
-    have hr : r < 8 := mod_lt _ (by decide)
-    have hthree : oddCount CL7 seed 3 = 2 :=
+    have hk' : 3+elapsed x (N+1+j)+r=k := by dsimp [r,j,t] at *; omega
+    have hr : r<8 := mod_lt _ (by decide)
+    have hthree : oddCount CL7 seed 3=2 :=
       (affine_count 3 (71,18200) (expand4 b) (by decide +kernel)).trans (by decide +kernel)
     have ho := odds_elapsed x (N+1+j)
-    have hz : stateOffset x.1 = 0 := rfl
-    have hoff : stateOffset (step3^[N+1+j] x).1 ≤ 1 := by
+    have hz : stateOffset x.1=0 := rfl
+    have hoff : stateOffset (step3^[N+1+j] x).1≤1 := by
       cases (step3^[N+1+j] x).1 <;> decide
-    have htail (v s:ℕ) : oddCount CL7 v s ≤ s := by
+    have htail (v s:ℕ) : oddCount CL7 v s≤s := by
       induction s with
       | zero => rfl
       | succ s ih => rw [oddCount]; omega
@@ -2008,9 +1995,9 @@ theorem unbounded_near_half_interval (N H:ℕ) : ∃ seed : ℕ,
 
 /-- Every binary neighborhood of 71 has late failures. -/
 theorem unbounded_low_density_neighbors (N H:ℕ) : ∃ seed k : ℕ,
-    seed ≠ 71 ∧ seed%2^N = 71%2^N ∧ H ≤ k ∧
-    (∀ j < N, (CL7^[j] seed)%2 = (CL7^[j] 71)%2) ∧
-    (∀ B : ℕ, ∃ t, B < CL7^[t] seed) ∧ 20*oddCount CL7 seed k < 11*k := by
+    seed≠71 ∧ seed%2^N=71%2^N ∧ H≤k ∧
+    (∀ j<N,(CL7^[j] seed)%2=(CL7^[j] 71)%2) ∧
+    (∀ B : ℕ,∃ t,B<CL7^[t] seed) ∧ 20*oddCount CL7 seed k<11*k := by
   let k := H+40*N+141
   obtain ⟨seed,hne,hm,hp,hu,hi⟩ := unbounded_near_half_interval N k
   have hh := (hi k (by dsimp [k]; omega) le_rfl).2
@@ -2018,35 +2005,35 @@ theorem unbounded_low_density_neighbors (N H:ℕ) : ∃ seed k : ℕ,
 
 /-! Short-block clock from successive linear returns. -/
 
-private theorem prefix_transition (i:ℕ) :
-    prefixWord (i+1) = if prefixWord i%4 = 3 then
-      Λ (2*prefixWord i+1) else Λ (prefixWord i) := by
-  by_cases h : W i%4 = 2
+private lemma prefix_transition (i:ℕ) :
+    U₇ (i+1)=if U₇ i%4=3 then
+      Λ (2*U₇ i+1) else Λ (U₇ i) := by
+  by_cases h : W i%4=2
   · rw [ite_eq_left ((prefix_fast_test i).mp h)]
-    have he : W i = 2*(W i/2) := by omega
-    have hx : prefixWord i = W i+1 := by
-      unfold prefixWord
-      conv_lhs => rw [he, S0018Aux.xor_comm, one_xor_two_mul]
+    have he : W i=2*(W i/2) := by omega
+    have hx : U₇ i=W i+1 := by
+      unfold U₇
+      conv_lhs => rw [he,xor_comm₇,one_xor_two_mul]
       omega
-    rw [hx, prefixWord, wordAt_succ, fast_as_linear h,
-      show 2*(W i+1)+1 = 1 ^^^ (2*(W i+1)) by rw [one_xor_two_mul]; omega,
-      linear_xor, S0018Aux.xor_comm (Λ 1)]
+    rw [hx,U₇,wordAt_succ,fast_as_linear h,
+      show 2*(W i+1)+1=1 ^^^ (2*(W i+1)) by rw [one_xor_two_mul]; omega,
+      linear_xor,xor_comm₇ (Λ 1)]
     rfl
-  · rw [ite_eq_right (fun hp => h ((prefix_fast_test i).mpr hp)), prefixWord,
-      wordAt_succ, wordStep, ite_eq_right h, prefixWord, linear_xor]
+  · rw [ite_eq_right (fun hp => h ((prefix_fast_test i).mpr hp)),U₇,
+      wordAt_succ,wordStep,ite_eq_right h,U₇,linear_xor]
     rfl
 
-abbrev MarkedWord := {u : ℕ // u%4 = 3}
+abbrev MarkedWord := {u : ℕ // u%4=3}
 
-private theorem next_mark_exists (u : MarkedWord) :
-    ∃ k : ℕ, (Λ^[k+1] (2*u.val+1))%4 = 3 := by
+private lemma next_mark_exists (u : MarkedWord) :
+    ∃ k : ℕ,(Λ^[k+1] (2*u.val+1))%4=3 := by
   let w := 2*u.val+1
-  have hlt : w < 2^(2^w) := (lt_two_pow_self).trans (lt_two_pow_self)
+  have hlt : w<2^(2^w) := (lt_two_pow_self).trans (lt_two_pow_self)
   have hp := linear_period (e:=w) hlt
-  have hq : 0 < (2:ℕ)^w := by positivity
+  have hq : 0<(2:ℕ)^w := by positivity
   refine ⟨2^w-1,?_⟩
-  change (Λ^[(2^w-1)+1] w)%4 = 3
-  rw [show (2^w-1)+1 = 2^w by omega,hp]
+  change (Λ^[(2^w-1)+1] w)%4=3
+  rw [show (2^w-1)+1=2^w by omega,hp]
   have := u.property
   dsimp [w]; omega
 
@@ -2060,90 +2047,92 @@ noncomputable def hitWord : ℕ → MarkedWord
   | 0 => ⟨3,rfl⟩
   | r+1 => nextMark (hitWord r)
 
+open Collatz.P.S0102Aux renaming hitWord → H₇
+
 noncomputable def hitTime : ℕ → ℕ
   | 0 => 0
-  | r+1 => hitTime r+markGap (hitWord r)
+  | r+1 => hitTime r+markGap (H₇ r)
 
 local notation "τ" => hitTime
 
-private theorem before_mark {u : MarkedWord} {j:ℕ} (hj : 0 < j) (hg : j < markGap u) :
-    (Λ^[j] (2*u.val+1))%4 ≠ 3 := by
+private lemma before_mark {u : MarkedWord} {j:ℕ} (hj : 0<j) (hg : j<markGap u) :
+    (Λ^[j] (2*u.val+1))%4≠3 := by
   obtain ⟨a,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hj.ne'
   exact Nat.find_min (next_mark_exists u) (by unfold markGap at hg; omega)
 
-private theorem follow_until_mark {i:ℕ} {u : MarkedWord} (h : prefixWord i = u.val)
-    (j:ℕ) (hj : j ≤ markGap u) (hp : 0 < j) :
-    prefixWord (i+j) = Λ^[j] (2*u.val+1) ∧ F (i+j) = F i+1 := by
+private lemma follow_until_mark {i:ℕ} {u : MarkedWord} (h : U₇ i=u.val)
+    (j:ℕ) (hj : j≤markGap u) (hp : 0<j) :
+    U₇ (i+j)=Λ^[j] (2*u.val+1) ∧ F (i+j)=F i+1 := by
   induction j with
   | zero => omega
   | succ j ih =>
     have hm := h ▸ u.property
-    change prefixWord i%4 = 3 at hm
+    change U₇ i%4=3 at hm
     by_cases hz : j=0
     · subst j
-      simp only [Nat.zero_add, iterate_one, prefix_transition, fastCount,
+      simp only [zero_add,iterate_one,prefix_transition,fastCount,
         ite_eq_left ((prefix_fast_test i).mpr hm), h, u.property, ↓reduceIte, and_self]
     · obtain ⟨hw,hc⟩ := ih (by omega) (by omega)
-      have hn : prefixWord (i+j)%4 ≠ 3 := hw ▸ before_mark (by omega) (by omega : j < markGap u)
-      rw [Nat.add_succ, prefix_transition, ite_eq_right hn, hw, iterate_succ_apply',
-        fastCount, ite_eq_right (fun hh => hn ((prefix_fast_test _).mp hh)), Nat.add_zero,hc]
+      have hn : U₇ (i+j)%4≠3 := hw ▸ before_mark (by omega) (by omega : j<markGap u)
+      rw [Nat.add_succ,prefix_transition,ite_eq_right hn,hw,iter_succ',
+        fastCount,ite_eq_right (fun hh => hn ((prefix_fast_test _).mp hh)),add_zero,hc]
       trivial
 
 theorem hit_exact (r:ℕ) :
-    prefixWord (τ r) = (hitWord r).val ∧ F (τ r) = r := by
+    U₇ (τ r)=(H₇ r).val ∧ F (τ r)=r := by
   induction r with
   | zero => decide +kernel
   | succ r ih =>
-    have hg : 0 < markGap (hitWord r) := Nat.zero_lt_succ _
+    have hg : 0<markGap (H₇ r) := Nat.zero_lt_succ _
     obtain ⟨hw,hc⟩ := follow_until_mark ih.1 _ le_rfl hg
     exact ⟨hw,hc.trans (by rw [ih.2])⟩
 
-private theorem hitTime_strict : StrictMono hitTime := by
+private lemma hitTime_strict : StrictMono hitTime := by
   apply strictMono_nat_of_lt_succ
   intro r
   rw [hitTime,markGap]; omega
 
-private theorem marked_fee (i:ℕ) (h : prefixWord i%4=3) : blockFee i = 4 := by
+private lemma marked_fee (i:ℕ) (h : U₇ i%4=3) : blockFee i=4 := by
   have hs := (fast_test i).mp ((prefix_fast_test i).mpr h)
-  have hf (s : State) (a:ℕ) (hh : step3Steps (s,a) = 4) :
-      phaseFee s ⟨a%4,mod_lt _ (by decide)⟩ = 4 := by
+  have hf (s : State) (a:ℕ) (hh : step3Steps (s,a)=4) :
+      phaseFee s ⟨a%4,mod_lt _ (by decide)⟩=4 := by
     cases s <;> simp [step3Steps,phaseFee] at hh ⊢
     exact hh
   exact hf _ _ hs
 
-private theorem hit_fee (r:ℕ) : blockFee (τ r) = 4 := by
+private lemma hit_fee (r:ℕ) : blockFee (τ r)=4 := by
   apply marked_fee
   rw [(hit_exact r).1]
-  exact (hitWord r).property
+  exact (H₇ r).property
 
-private theorem count_between_hits (i:ℕ) :
-    ∃ r, i ≤ τ r ∧ F i = r := by
-  have hex : ∃ r, i ≤ τ r := ⟨i, hitTime_strict.id_le i⟩
+private lemma count_between_hits (i:ℕ) :
+    ∃ r, i≤τ r ∧ F i=r := by
+  have hex : ∃ r,i≤τ r := ⟨i,hitTime_strict.id_le i⟩
   let r := Nat.find hex
-  have hi : i ≤ τ r := Nat.find_spec hex
+  have hi : i≤τ r := Nat.find_spec hex
   refine ⟨r,hi,?_⟩
   cases hr : r with
   | zero =>
-    have he : τ r = 0 := by rw [hr]; rfl
-    have : i = 0 := by omega
+    have he : τ r=0 := by rw [hr]; rfl
+    have : i=0 := by omega
     rw [this]; rfl
   | succ p =>
     have hprev : τ p < i := lt_of_not_ge
-      (Nat.find_min hex (show p < Nat.find hex by change p < r; omega))
-    have hj : i-τ p ≤ markGap (hitWord p) := by rw [hr, hitTime] at hi; omega
+      (Nat.find_min hex (show p<Nat.find hex by change p<r; omega))
+    have hj : i-τ p≤markGap (H₇ p) := by rw [hr,hitTime] at hi; omega
     have hh := (follow_until_mark (hit_exact p).1 _ hj (by omega)).2
     rw [show τ p+(i-τ p) = i by omega,(hit_exact p).2] at hh
     exact hh
 
 /-- A fee of eight just before a hit tightens its deadline by one block. -/
 theorem density_iff_hit_deadlines :
-    Collatz.S.S0102 ↔ ∃ R : ℕ, ∀ r ≥ R,
-      2*τ r+(if blockFee (τ r-1)=8 then 2 else 0) ≤ 11*r+1 := by
+    S0102 ↔ ∃ R : ℕ, ∀ r≥R,
+      2*τ r+(if blockFee (τ r-1)=8 then 2 else 0)≤11*r+1 := by
   rw [density_iff_phase_budget]
   constructor
   · rintro ⟨I,hI⟩
     refine ⟨I+1,fun r hr => ?_⟩
-    have htr : r ≤ τ r := hitTime_strict.id_le r
+    have htr : r≤τ r := hitTime_strict.id_le r
     have hb := hI (τ r) (by omega)
     rw [hit_fee,(hit_exact r).2] at hb
     split_ifs with hf
@@ -2164,132 +2153,132 @@ theorem density_iff_hit_deadlines :
     · rw [he,hit_fee]; split_ifs at hh <;> omega
     by_cases ha : i+1=τ r
     · rw [← ha, Nat.add_sub_cancel] at hh
-      by_cases hf : blockFee i = 7
-      · have impossible (s : State) (a : Fin 4) : phaseFee s a ≠ 7 := by
+      by_cases hf : blockFee i=7
+      · have impossible (s : State) (a : Fin 4) : phaseFee s a≠7 := by
           cases s <;> revert a <;> decide
         exact (impossible _ _ hf).elim
       · split_ifs at hh <;> omega
     · split_ifs at hh <;> omega
 
-private theorem linear_low_pair (v:ℕ) : Λ v%4 = Λ (v%16)%4 := by
-  have hd (n:ℕ) : (n/2)%4 = ((n%16)/2)%4 := by omega
-  have hq (n:ℕ) : (n/4)%4 = ((n%16)/4)%4 := by omega
-  simp only [linear_eq_divs, show 4 = 2^2 by decide, xor_mod_two_pow]
+private lemma linear_low_pair (v:ℕ) : Λ v%4=Λ (v%16)%4 := by
+  have hd (n:ℕ) : (n/2)%4=((n%16)/2)%4 := by omega
+  have hq (n:ℕ) : (n/4)%4=((n%16)/4)%4 := by omega
+  simp only [linear_eq_divs,show 4=2^2 by decide,xor_mod]
   change v%4 ^^^ (v/2)%4 ^^^ (v/4)%4 =
     (v%16)%4 ^^^ ((v%16)/2)%4 ^^^ ((v%16)/4)%4
-  rw [hd v,hq v,show (v%16)%4 = v%4 by omega]
+  rw [hd v,hq v,show (v%16)%4=v%4 by omega]
 
 /-- Immediate return iff the suffix is 111. -/
-theorem markGap_one_iff (u : MarkedWord) : markGap u = 1 ↔ u.val%8 = 7 := by
-  have ht : (Λ (2*u.val+1))%4 = 3 ↔ u.val%8 = 7 := by
+theorem markGap_one_iff (u : MarkedWord) : markGap u=1 ↔ u.val%8=7 := by
+  have ht : (Λ (2*u.val+1))%4=3 ↔ u.val%8=7 := by
     rw [linear_low_pair]
     have hp := u.property
     rcases (show u.val%8=3 ∨ u.val%8=7 by omega) with h | h
-    · rw [show (2*u.val+1)%16 = 7 by omega,h]; decide
-    · rw [show (2*u.val+1)%16 = 15 by omega,h]; decide
+    · rw [show (2*u.val+1)%16=7 by omega,h]; decide
+    · rw [show (2*u.val+1)%16=15 by omega,h]; decide
   constructor
   · intro h
     have hw := (nextMark u).property
-    change (Λ^[markGap u] (2*u.val+1))%4 = 3 at hw
+    change (Λ^[markGap u] (2*u.val+1))%4=3 at hw
     rw [h,iterate_one] at hw
     exact ht.mp hw
   · intro h
     have hmin := Nat.find_min' (next_mark_exists u) (m:=0) (ht.mpr h)
     unfold markGap; omega
 
-private theorem gap_le_period (u : MarkedWord) (e:ℕ) (hw : 2*u.val+1 < 2^(2^e)) :
-    markGap u ≤ 2^e := by
+private lemma gap_le_period (u : MarkedWord) (e:ℕ) (hw : 2*u.val+1<2^(2^e)) :
+    markGap u≤2^e := by
   have hp := linear_period hw
-  have hpos : 0 < (2:ℕ)^e := by positivity
+  have hpos : 0<(2:ℕ)^e := by positivity
   have h := u.property
-  have hm : (Λ^[(2^e-1)+1] (2*u.val+1))%4 = 3 := by
-    rw [show (2^e-1)+1 = 2^e by omega,hp]; omega
+  have hm : (Λ^[(2^e-1)+1] (2*u.val+1))%4=3 := by
+    rw [show (2^e-1)+1=2^e by omega,hp]; omega
   have hh := Nat.find_min' (next_mark_exists u) hm
   unfold markGap; omega
 
 /-- Near-full waits force an immediate return. -/
 theorem near_full_wait_forces_one (u : MarkedWord) (e:ℕ)
-    (hw : 2*u.val+1 < 2^(2^e)) (hg : 2^e ≤ markGap u+1) :
-    markGap (nextMark u) = 1 := by
+    (hw : 2*u.val+1<2^(2^e)) (hg : 2^e≤markGap u+1) :
+    markGap (nextMark u)=1 := by
   rw [markGap_one_iff]
   have hp := linear_period hw
   have hmax := gap_le_period u e hw
   have hm := u.property
-  rcases (show markGap u = 2^e ∨ markGap u+1 = 2^e by omega) with h | h
-  · change (Λ^[markGap u] (2*u.val+1))%8 = 7
+  rcases (show markGap u=2^e ∨ markGap u+1=2^e by omega) with h | h
+  · change (Λ^[markGap u] (2*u.val+1))%8=7
     rw [h,hp]; omega
   · let v := (nextMark u).val
     change v%8=7
     have hv : v%4=3 := (nextMark u).property
-    have hl : Λ v = 2*u.val+1 := by
-      change Λ (Λ^[markGap u] (2*u.val+1)) = _
-      rw [← iterate_succ_apply' Λ (markGap u) (2*u.val+1)]
+    have hl : Λ v=2*u.val+1 := by
+      change Λ (Λ^[markGap u] (2*u.val+1))=_
+      rw [← iter_succ' Λ (markGap u) (2*u.val+1)]
       exact (congrArg (fun j => Λ^[j] (2*u.val+1)) h).trans hp
-    have hodd : (Λ v%4)%2 = 1 := by rw [hl]; omega
+    have hodd : (Λ v%4)%2=1 := by rw [hl]; omega
     rw [linear_low_pair] at hodd
     by_contra! hn
     rcases (show v%16=3 ∨ v%16=11 by omega) with h | h
-    · rw [h] at hodd; exact (by decide : (Λ 3%4)%2 ≠ 1) hodd
-    · rw [h] at hodd; exact (by decide : (Λ 11%4)%2 ≠ 1) hodd
+    · rw [h] at hodd; exact (by decide : (Λ 3%4)%2≠1) hodd
+    · rw [h] at hodd; exact (by decide : (Λ 11%4)%2≠1) hodd
 
-theorem adjacent_wait_bound (u : MarkedWord) (e:ℕ) (he : 2 ≤ e)
-    (hw : 2*u.val+1 < 2^(2^e)) (hv : 2*(nextMark u).val+1 < 2^(2^e)) :
-    markGap u+markGap (nextMark u)+2 ≤ 2*2^e := by
+theorem adjacent_wait_bound (u : MarkedWord) (e:ℕ) (he : 2≤e)
+    (hw : 2*u.val+1<2^(2^e)) (hv : 2*(nextMark u).val+1<2^(2^e)) :
+    markGap u+markGap (nextMark u)+2≤2*2^e := by
   have h₁ := gap_le_period u e hw
   have h₂ := gap_le_period (nextMark u) e hv
-  have hq : 4 ≤ (2:ℕ)^e := pow2_mono he
-  by_cases h : 2^e ≤ markGap u+1
+  have hq : 4≤(2:ℕ)^e := pow2_mono he
+  by_cases h : 2^e≤markGap u+1
   · have := near_full_wait_forces_one u e hw h; omega
   · omega
 
-private theorem linear_inj : Injective Λ := by
+private lemma linear_inj : Injective Λ := by
   intro a b hab
   let e := max a b
-  have ha : a < 2^(2^e) := (le_max_left a b).trans_lt
+  have ha : a<2^(2^e) := (le_max_left a b).trans_lt
     ((lt_two_pow_self (n:=e)).trans lt_two_pow_self)
-  have hb : b < 2^(2^e) := (le_max_right a b).trans_lt
+  have hb : b<2^(2^e) := (le_max_right a b).trans_lt
     ((lt_two_pow_self (n:=e)).trans lt_two_pow_self)
-  have hp : 0 < (2:ℕ)^e := by positivity
+  have hp : 0<(2:ℕ)^e := by positivity
   calc
-    a = Λ^[2^e] a := (linear_period ha).symm
-    _ = Λ^[2^e] b := by
-      rw [show (2:ℕ)^e=(2^e-1)+1 by omega,iterate_succ_apply,
-        iterate_succ_apply,hab]
-    _ = b := linear_period hb
+    a=Λ^[2^e] a := (linear_period ha).symm
+    _=Λ^[2^e] b := by
+      rw [show (2:ℕ)^e=(2^e-1)+1 by omega,iter_succ,
+        iter_succ,hab]
+    _=b := linear_period hb
 
-private theorem iterate_width (n k v:ℕ) :
-    Λ^[n] v < 2^k ↔ v < 2^k := by
-  have hf (j a:ℕ) (h : a < 2^k) : Λ^[j] a < 2^k := by
+private lemma iterate_width (n k v:ℕ) :
+    Λ^[n] v<2^k ↔ v<2^k := by
+  have hf (j a:ℕ) (h : a<2^k) : Λ^[j] a<2^k := by
     induction j with
     | zero => exact h
-    | succ j ih => rw [iterate_succ_apply']; exact linear_lt_pow ih
+    | succ j ih => rw [iter_succ']; exact linear_lt_pow ih
   refine ⟨fun h => ?_,hf n v⟩
   let q := (2:ℕ)^(max n v)
-  have hq : n ≤ q := (le_max_left n v).trans lt_two_pow_self.le
-  have hp : Λ^[q] v = v := linear_period <|
+  have hq : n≤q := (le_max_left n v).trans lt_two_pow_self.le
+  have hp : Λ^[q] v=v := linear_period <|
     (le_max_right n v).trans_lt (lt_two_pow_self.trans lt_two_pow_self)
   have hh := hf (q-n) (Λ^[n] v) h
-  rwa [← iterate_add_apply,show q-n+n=q by omega,hp] at hh
+  rwa [← iter_add,show q-n+n=q by omega,hp] at hh
 
 private def linearPeriodSize (w : MarkedWord) := 2^(log 2 (log 2 w.val)+1)
 
-private theorem linearPeriodSize_fixes (w : MarkedWord) :
-    Λ^[linearPeriodSize w] w.val = w.val := by
+private lemma linearPeriodSize_fixes (w : MarkedWord) :
+    Λ^[linearPeriodSize w] w.val=w.val := by
   apply linear_period
-  have hh := lt_pow_succ_log_self (by decide : 1 < 2) (log 2 w.val)
-  exact (lt_pow_succ_log_self (by decide : 1 < 2) w.val).trans_le
+  have hh := lt_pow_log (by decide : 1<2) (log 2 w.val)
+  exact (lt_pow_log (by decide : 1<2) w.val).trans_le
     (pow2_mono hh)
 
 private def markedPhases (w : MarkedWord) :=
   (range (linearPeriodSize w)).filter fun j => (Λ^[j] w.val)%4=3
 
-private theorem phases_nonempty (w : MarkedWord) : (markedPhases w).Nonempty := by
+private lemma phases_nonempty (w : MarkedWord) : (markedPhases w).Nonempty := by
   refine ⟨0,mem_filter.mpr ⟨mem_range.mpr ?_,w.property⟩⟩
   dsimp [linearPeriodSize]; positivity
 
 private def lastPhase (w : MarkedWord) := (markedPhases w).max' (phases_nonempty w)
 
-private theorem lastPhase_spec (w : MarkedWord) : lastPhase w < linearPeriodSize w ∧
+private lemma lastPhase_spec (w : MarkedWord) : lastPhase w<linearPeriodSize w ∧
     (Λ^[lastPhase w] w.val)%4=3 := by
   obtain ⟨hr,hm⟩ := mem_filter.mp (max'_mem _ (phases_nonempty w))
   exact ⟨mem_range.mp hr,hm⟩
@@ -2300,38 +2289,38 @@ def priorMark (w : MarkedWord) : MarkedWord :=
 
 def priorWait (w : MarkedWord) := linearPeriodSize w-lastPhase w
 
-private theorem prior_spec (w : MarkedWord) :
-    0 < priorWait w ∧ Λ^[priorWait w] (priorMark w).val = w.val ∧
-    ∀ j, 0 < j → j < priorWait w → (Λ^[j] (priorMark w).val)%4≠3 := by
+private lemma prior_spec (w : MarkedWord) :
+    0<priorWait w ∧ Λ^[priorWait w] (priorMark w).val=w.val ∧
+    ∀ j,0<j → j<priorWait w → (Λ^[j] (priorMark w).val)%4≠3 := by
   have hl := (lastPhase_spec w).1
   refine ⟨Nat.sub_pos_of_lt hl,?_,?_⟩
-  · change Λ^[linearPeriodSize w-lastPhase w] (Λ^[lastPhase w] w.val) = _
-    rw [← iterate_add_apply,Nat.sub_add_cancel hl.le,linearPeriodSize_fixes]
+  · change Λ^[linearPeriodSize w-lastPhase w] (Λ^[lastPhase w] w.val)=_
+    rw [← iter_add,Nat.sub_add_cancel hl.le,linearPeriodSize_fixes]
   · intro j hj hb he
     change (Λ^[j] (Λ^[lastPhase w] w.val))%4=3 at he
-    rw [← iterate_add_apply] at he
+    rw [← iter_add] at he
     have hh : j+lastPhase w ∈ markedPhases w :=
       mem_filter.mpr ⟨mem_range.mpr (by unfold priorWait at hb; omega),he⟩
-    have hmax : j+lastPhase w ≤ lastPhase w := le_max' _ _ hh
+    have hmax : j+lastPhase w≤lastPhase w := le_max' _ _ hh
     omega
 
-private theorem marked_intervals_unique {a b s t:ℕ} (ha : a%4=3) (hb : b%4=3)
-    (hs : 0 < s) (ht : 0 < t) (he : Λ^[s] a = Λ^[t] b)
-    (h₁ : ∀ j, 0 < j → j < s → (Λ^[j] a)%4≠3)
-    (h₂ : ∀ j, 0 < j → j < t → (Λ^[j] b)%4≠3) : a=b ∧ s=t := by
+private lemma marked_intervals_unique {a b s t:ℕ} (ha : a%4=3) (hb : b%4=3)
+    (hs : 0<s) (ht : 0<t) (he : Λ^[s] a=Λ^[t] b)
+    (h₁ : ∀ j,0<j → j<s → (Λ^[j] a)%4≠3)
+    (h₂ : ∀ j,0<j → j<t → (Λ^[j] b)%4≠3) : a=b ∧ s=t := by
   have avoid {u v i j:ℕ} (hu : u%4=3) (hi : 0 < i)
-      (hh : Λ^[i] u = Λ^[j] v)
-      (hn : ∀ k, 0 < k → k < j → (Λ^[k] v)%4≠3) : j ≤ i := by
+      (hh : Λ^[i] u=Λ^[j] v)
+      (hn : ∀ k,0<k → k<j → (Λ^[k] v)%4≠3) : j ≤ i := by
     by_contra! hlt
-    have heq : Λ^[i] u = Λ^[i] (Λ^[j-i] v) := by
-      rwa [← iterate_add_apply,show i+(j-i)=j by omega]
+    have heq : Λ^[i] u=Λ^[i] (Λ^[j-i] v) := by
+      rwa [← iter_add,show i+(j-i)=j by omega]
     have he' := (linear_inj.iterate i) heq
     exact hn _ (by omega) (by omega) (he' ▸ hu)
   have hst := le_antisymm (avoid hb ht he.symm h₁) (avoid ha hs he h₂)
   exact ⟨(linear_inj.iterate s) (hst ▸ he),hst⟩
 
 theorem prior_of_next (u : MarkedWord) :
-    (priorMark (nextMark u)).val = 2*u.val+1 ∧ priorWait (nextMark u) = markGap u := by
+    (priorMark (nextMark u)).val=2*u.val+1 ∧ priorWait (nextMark u)=markGap u := by
   obtain ⟨hp,he,hn⟩ := prior_spec (nextMark u)
   have hh := u.property
   exact marked_intervals_unique (priorMark _).property (by omega) hp (Nat.zero_lt_succ _)
@@ -2342,24 +2331,24 @@ def markParent (w : MarkedWord) : Option MarkedWord :=
   let b := (priorMark w).val
   if h : b%8=7 then some ⟨b/2,by omega⟩ else none
 
-theorem markParent_iff (w u : MarkedWord) : markParent w = some u ↔ nextMark u = w := by
+theorem markParent_iff (w u : MarkedWord) : markParent w=some u ↔ nextMark u=w := by
   constructor
   · intro h
     dsimp only [markParent] at h
     split at h <;> rename_i hbits
     · have hv := congrArg (fun z : Option MarkedWord => z.map Subtype.val) h
       simp only [Option.map_some,Option.some.injEq] at hv
-      have hp : (priorMark w).val = 2*u.val+1 := by omega
+      have hp : (priorMark w).val=2*u.val+1 := by omega
       obtain ⟨hg,he,hn⟩ := prior_spec w
       rw [hp] at he hn
       have h₁ := Nat.find_min' (next_mark_exists u) (m:=priorWait w-1) (by
-        rw [show priorWait w-1+1 = priorWait w by omega,he]; exact w.property)
-      have h₂ : priorWait w ≤ markGap u := by
+        rw [show priorWait w-1+1=priorWait w by omega,he]; exact w.property)
+      have h₂ : priorWait w≤markGap u := by
         by_contra! hlt
         exact hn _ (Nat.zero_lt_succ _) hlt (nextMark u).property
-      have hlen : markGap u = priorWait w := by unfold markGap at *; omega
+      have hlen : markGap u=priorWait w := by unfold markGap at *; omega
       apply Subtype.ext
-      change Λ^[markGap u] _ = _
+      change Λ^[markGap u] _=_
       rwa [hlen]
     · contradiction
   · rintro rfl
@@ -2371,25 +2360,25 @@ theorem markParent_iff (w u : MarkedWord) : markParent w = some u ↔ nextMark u
     congr 1
     apply Subtype.ext; dsimp; omega
 
-private theorem next_width (w : MarkedWord) (k:ℕ) :
-    (nextMark w).val < 2^(k+1) ↔ w.val < 2^k := by
-  change Λ^[markGap w] (2*w.val+1) < 2^(k+1) ↔ _
+private lemma next_width (w : MarkedWord) (k:ℕ) :
+    (nextMark w).val<2^(k+1) ↔ w.val<2^k := by
+  change Λ^[markGap w] (2*w.val+1)<2^(k+1) ↔ _
   rw [iterate_width, pow_succ' 2 k]; omega
 
 /-- Width and ancestry characterize the rank word. -/
 theorem deep_mark_iff (r:ℕ) (w : MarkedWord) :
-    w=hitWord r ↔ w.val < 2^(r+2) ∧ ∃ u, nextMark^[r] u = w := by
-  have hwidth (j:ℕ) (v : MarkedWord) : (nextMark^[j] v).val < 2^(j+2) ↔ v.val < 4 := by
+    w=H₇ r ↔ w.val<2^(r+2) ∧ ∃ u,nextMark^[r] u=w := by
+  have hwidth (j:ℕ) (v : MarkedWord) : (nextMark^[j] v).val<2^(j+2) ↔ v.val<4 := by
     induction j with
     | zero => rfl
     | succ j ih =>
-      rw [iterate_succ_apply',show j+1+2 = (j+2)+1 by omega,next_width,ih]
-  have ho (j:ℕ) : hitWord j = nextMark^[j] (hitWord 0) := by
+      rw [iter_succ',show j+1+2=(j+2)+1 by omega,next_width,ih]
+  have ho (j:ℕ) : H₇ j=nextMark^[j] (H₇ 0) := by
     induction j with
     | zero => rfl
     | succ j ih =>
-      change nextMark (hitWord j) = _
-      rw [ih,iterate_succ_apply']
+      change nextMark (H₇ j)=_
+      rw [ih,iter_succ']
   constructor
   · rintro rfl
     rw [ho]
@@ -2397,7 +2386,7 @@ theorem deep_mark_iff (r:ℕ) (w : MarkedWord) :
   · rintro ⟨hw,u,rfl⟩
     have hu := (hwidth r u).mp hw
     have hp := u.property
-    have hx : u = hitWord 0 := Subtype.ext (show u.val = 3 by omega)
+    have hx : u=H₇ 0 := Subtype.ext (show u.val=3 by omega)
     rw [hx,← ho]
 
 def recoverClock : ℕ → MarkedWord → Option ℕ
@@ -2406,16 +2395,16 @@ def recoverClock : ℕ → MarkedWord → Option ℕ
       (recoverClock r p).map fun t => t+priorWait w
 
 theorem recoverClock_iff (r:ℕ) (w : MarkedWord) (t:ℕ) :
-    recoverClock r w = some t ↔ w=hitWord r ∧ t=τ r := by
+    recoverClock r w=some t ↔ w=H₇ r ∧ t=τ r := by
   induction r generalizing w t with
   | zero =>
-    change (if w.val=3 then some 0 else none) = some t ↔ w=hitWord 0 ∧ t=0
+    change (if w.val=3 then some 0 else none)=some t ↔ w=H₇ 0 ∧ t=0
     by_cases h : w.val=3
-    · have hw : w=hitWord 0 := Subtype.ext h
+    · have hw : w=H₇ 0 := Subtype.ext h
       rw [ite_eq_left h]
       simp only [Option.some.injEq,hw,true_and]
       exact eq_comm
-    · have hn : w ≠ hitWord 0 := fun he => h (congrArg Subtype.val he)
+    · have hn : w≠H₇ 0 := fun he => h (congrArg Subtype.val he)
       simp [h,hn]
   | succ r ih =>
     constructor
@@ -2434,28 +2423,28 @@ theorem recoverClock_iff (r:ℕ) (w : MarkedWord) (t:ℕ) :
           rw [(prior_of_next _).2] at h
           exact ⟨rfl,h.symm⟩
     · rintro ⟨rfl,rfl⟩
-      have hp := (markParent_iff (hitWord (r+1)) (hitWord r)).mpr rfl
+      have hp := (markParent_iff (H₇ (r+1)) (H₇ r)).mpr rfl
       rw [recoverClock,hp,Option.bind_some,(ih ..).mpr ⟨rfl,rfl⟩,Option.map_some]
-      change some (τ r+priorWait (nextMark (hitWord r))) = _
+      change some (τ r+priorWait (nextMark (H₇ r)))=_
       rw [(prior_of_next _).2]; rfl
 
-private theorem state_at_hit (r:ℕ) :
-    blockState (τ r) = (.s0,(hitWord r).val/2) := by
+private lemma state_at_hit (r:ℕ) :
+    B₇ (τ r)=(.s0,(H₇ r).val/2) := by
   let i := τ r
-  have hm : prefixWord i%4=3 := (hit_exact r).1 ▸ (hitWord r).property
+  have hm : U₇ i%4=3 := (hit_exact r).1 ▸ (H₇ r).property
   have hs := (fast_test i).mp ((prefix_fast_test i).mpr hm)
-  have hw : pack (proj (blockState i)) = W i := by
-    rw [blockState,proj_step3_iter]; rfl
+  have hw : pack (proj (B₇ i))=W i := by
+    rw [B₇,proj_step3_iter]; rfl
   have hh := (hit_exact r).1
-  change W i ^^^ 1 = (hitWord r).val at hh
-  change blockState i = _
-  obtain ⟨s,a,he⟩ : ∃ s a, blockState i = (s,a) :=
-    ⟨(blockState i).1,(blockState i).2,rfl⟩
+  change W i ^^^ 1=(H₇ r).val at hh
+  change B₇ i=_
+  obtain ⟨s,a,he⟩ : ∃ s a,B₇ i=(s,a) :=
+    ⟨(B₇ i).1,(B₇ i).2,rfl⟩
   rw [he] at hs hw ⊢
   cases s <;> simp only [step3Steps] at hs
-  · change 0 ^^^ (2*a) = W i at hw
+  · change 0 ^^^ (2*a)=W i at hw
     rw [zero_xor] at hw
-    rw [← hw,S0018Aux.xor_comm,one_xor_two_mul] at hh
+    rw [← hw,xor_comm₇,one_xor_two_mul] at hh
     congr 1; omega
   · contradiction
   · contradiction
@@ -2467,24 +2456,24 @@ private def decodedFee (w : MarkedWord) : ℕ :=
   | none => 4
   | some p => stateFee (step3^[priorWait w-1] (.s0,p.val/2))
 
-private theorem decodedFee_hit (r:ℕ) : decodedFee (hitWord (r+1)) =
+private lemma decodedFee_hit (r:ℕ) : decodedFee (H₇ (r+1)) =
     blockFee (τ (r+1)-1) := by
-  let u := hitWord r
-  have hp := (markParent_iff (hitWord (r+1)) u).mpr rfl
-  have hw : priorWait (hitWord (r+1)) = markGap u := (prior_of_next u).2
-  have hg : 0 < markGap u := Nat.zero_lt_succ _
-  have ht : τ (r+1)-1 = (markGap u-1)+τ r := by
-    change τ r+markGap u-1 = _
+  let u := H₇ r
+  have hp := (markParent_iff (H₇ (r+1)) u).mpr rfl
+  have hw : priorWait (H₇ (r+1))=markGap u := (prior_of_next u).2
+  have hg : 0<markGap u := Nat.zero_lt_succ _
+  have ht : τ (r+1)-1=(markGap u-1)+τ r := by
+    change τ r+markGap u-1=_
     omega
   rw [decodedFee,hp]
-  change stateFee (step3^[priorWait (hitWord (r+1))-1] (.s0,u.val/2)) =
-    stateFee (blockState (τ (r+1)-1))
-  rw [hw,ht,blockState,iterate_add_apply,← blockState,state_at_hit]
+  change stateFee (step3^[priorWait (H₇ (r+1))-1] (.s0,u.val/2)) =
+    stateFee (B₇ (τ (r+1)-1))
+  rw [hw,ht,B₇,iter_add,← B₇,state_at_hit]
 
 theorem density_iff_backward_clocks :
-    Collatz.S.S0102 ↔ ∃ R : ℕ, ∀ r ≥ R, ∀ (w : MarkedWord) (t:ℕ),
-      recoverClock r w = some t →
-        2*t+(if decodedFee w=8 then 2 else 0) ≤ 11*r+1 := by
+    S0102 ↔ ∃ R : ℕ, ∀ r≥R, ∀ (w : MarkedWord) (t:ℕ),
+      recoverClock r w=some t →
+        2*t+(if decodedFee w=8 then 2 else 0)≤11*r+1 := by
   rw [density_iff_hit_deadlines]
   constructor
   · rintro ⟨R,hR⟩
@@ -2509,21 +2498,21 @@ def digitShorts : ℕ → ℕ → ℕ
 
 local notation "σ" => digitShorts
 
-private theorem shorts_cost (n v:ℕ) : σ n v+bitsUsed n v = 2*n := by
+private lemma shorts_cost (n v:ℕ) : σ n v+μ n v=2*n := by
   induction n generalizing v with
   | zero => rfl
   | succ n ih =>
-    rw [digitShorts,bitsUsed]
+    rw [digitShorts,μ]
     have := ih (δ v)
     split <;> omega
 
 theorem shorts_from_71 (n i:ℕ) :
-    σ n (β i)+F i = F (i+n) := by
+    σ n (β i)+F i=F (i+n) := by
   have := shorts_cost n (β i)
   have := bitsUsed_orbit n i
   omega
 
-private theorem shorts_le (n v:ℕ) : σ n v ≤ n := by
+private lemma shorts_le (n v:ℕ) : σ n v≤n := by
   induction n generalizing v with
   | zero => rfl
   | succ n ih =>
@@ -2531,41 +2520,46 @@ private theorem shorts_le (n v:ℕ) : σ n v ≤ n := by
     have := ih (δ v)
     split <;> omega
 
-private theorem shorts_of_history (n a b:ℕ)
-    (h : ∀ j < n, (δ^[j] a)%4 = (δ^[j] b)%4) :
-    σ n a = σ n b := by
+private lemma shorts_of_history (n a b:ℕ)
+    (h : ∀ j<n,(δ^[j] a)%4=(δ^[j] b)%4) :
+    σ n a=σ n b := by
   induction n generalizing a b with
   | zero => rfl
   | succ n ih =>
     have hz := h 0 (by omega)
-    change a%4 = b%4 at hz
+    change a%4=b%4 at hz
     rw [digitShorts,digitShorts,hz,ih (δ a) (δ b) (fun j hj => ?_)]
-    simpa only [← iterate_succ_apply] using h (j+1) (by omega)
+    simpa only [← iter_succ] using h (j+1) (by omega)
 
-private theorem shorts_mod {n k a b:ℕ} (hk : 2*n ≤ k) (hm : a%2^k = b%2^k) :
-    σ n a = σ n b := by
+theorem shorts_stable {n k a b:ℕ} (hk : 2*n≤k ∨ 2*n<k+σ n a) (hm : a%2^k=b%2^k) :
+    σ n a=σ n b := by
   cases n with
   | zero => rfl
   | succ n =>
-    have hb := shorts_cost n a
+    have := shorts_cost n a
+    have := shorts_cost (n+1) a
+    have ht : μ n a<μ (n+1) a := bitsUsed_strict a (Nat.lt_succ_self n)
     have hh := (digit_prefix_iff n a b).mpr
-      (ModEq.of_dvd (Nat.pow_dvd_pow 2 (by omega : bitsUsed n a+2 ≤ k)) hm)
+      (ModEq.of_dvd (pow_dvd 2 (by omega : μ n a+2≤k)) hm)
     exact shorts_of_history _ _ _ (fun j hj => hh j (by omega))
+
+private lemma shorts_mod {n k a b:ℕ} (hk : 2*n≤k) (hm : a%2^k=b%2^k) :
+    σ n a=σ n b := shorts_stable (.inl hk) hm
 
 private def cubeSum (k:ℕ) (f : ℕ → ℕ) := ∑ a ∈ range (2^k), f a
 
-private theorem cube_permute (k c:ℕ) (g : ℕ → ℕ)
-    (gx : ∀ a b, g (a ^^^ b) = g a ^^^ g b) (gd : ∀ a, g (2*a) = 2*g a)
-    (gp : ∀ a, g a%2 = a%2) (f : ℕ → ℕ)
-    (hm : ∀ a b : ℕ, a%2^k = b%2^k → f a = f b) :
-    cubeSum k (fun a => f (c ^^^ g a)) = cubeSum k f := by
+private lemma cube_permute (k c:ℕ) (g : ℕ → ℕ)
+    (gx : ∀ a b, g (a ^^^ b)=g a ^^^ g b) (gd : ∀ a, g (2*a)=2*g a)
+    (gp : ∀ a, g a%2=a%2) (f : ℕ → ℕ)
+    (hm : ∀ a b : ℕ, a%2^k=b%2^k → f a=f b) :
+    cubeSum k (fun a => f (c ^^^ g a))=cubeSum k f := by
   let perm (a : Fin (2^k)) : Fin (2^k) :=
     ⟨(c ^^^ g a.val)%2^k,mod_lt _ (by positivity)⟩
   have hinj : Injective perm := by
     intro a b hab
     have he := congrArg Fin.val hab
-    change (c ^^^ g a.val)%2^k = (c ^^^ g b.val)%2^k at he
-    rw [xor_mod_two_pow,xor_mod_two_pow] at he
+    change (c ^^^ g a.val)%2^k=(c ^^^ g b.val)%2^k at he
+    rw [xor_mod,xor_mod] at he
     have he' := xor_cancel_left he
     rw [← low_bits_eq, ← gx, pow_two_dvd_map _ gd gp, low_bits_eq, mod_eq_of_lt a.isLt,
       mod_eq_of_lt b.isLt] at he'
@@ -2577,104 +2571,104 @@ private theorem cube_permute (k c:ℕ) (g : ℕ → ℕ)
   apply hm
   exact (mod_mod ..).symm
 
-private theorem cube_affine (k h c:ℕ) (f : ℕ → ℕ)
-    (hm : ∀ a b : ℕ, a%2^k = b%2^k → f a = f b) :
-    cubeSum k (fun a => f (c ^^^ (P₇)^[h] a)) = cubeSum k f :=
+private lemma cube_affine (k h c:ℕ) (f : ℕ → ℕ)
+    (hm : ∀ a b : ℕ, a%2^k=b%2^k → f a=f b) :
+    cubeSum k (fun a => f (c ^^^ (P₇)^[h] a))=cubeSum k f :=
   cube_permute k c _ (P_iter_xor h) (P_iter_double h) (P_iter_parity h) f hm
 
-private theorem cube_split (k:ℕ) (f : ℕ → ℕ) :
-    cubeSum (k+1) f = cubeSum k (fun a => f (2*a))+cubeSum k (fun a => f (2*a+1)) := by
+private lemma cube_split (k:ℕ) (f : ℕ → ℕ) :
+    cubeSum (k+1) f=cubeSum k (fun a => f (2*a))+cubeSum k (fun a => f (2*a+1)) := by
   have hs (m:ℕ) : (∑ a ∈ range (2*m), f a) =
       (∑ a ∈ range m, f (2*a))+∑ a ∈ range m, f (2*a+1) := by
     induction m with
     | zero => simp
     | succ m ih =>
-      rw [show 2*(m+1) = (2*m+1)+1 by omega]
+      rw [show 2*(m+1)=(2*m+1)+1 by omega]
       simp only [sum_range_succ,ih]; omega
   simpa only [cubeSum,pow_succ' 2 k] using hs (2^k)
 
-private theorem cube_repeat (k:ℕ) (f : ℕ → ℕ) (h : ∀ a, f (2^k+a) = f a) :
-    cubeSum (k+1) f = 2*cubeSum k f := by
+private lemma cube_repeat (k:ℕ) (f : ℕ → ℕ) (h : ∀ a, f (2^k+a)=f a) :
+    cubeSum (k+1) f=2*cubeSum k f := by
   rw [cubeSum, pow_succ',two_mul,sum_range_add]
   simp only [h,cubeSum,two_mul]
 
 private def digitWeight (n v:ℕ) : ℕ := 2^(n-σ n v)
 
-private theorem weight_succ (n v:ℕ) :
-    digitWeight (n+1) v = (if v%4=0 then 1 else 2)*digitWeight n (δ v) := by
+private lemma weight_succ (n v:ℕ) :
+    digitWeight (n+1) v=(if v%4=0 then 1 else 2)*digitWeight n (δ v) := by
   unfold digitWeight
   rw [digitShorts]
   have := shorts_le n (δ v)
   by_cases hz : v%4=0
-  · simp [hz, Nat.add_comm 1]
-  · simp only [hz,↓reduceIte,Nat.zero_add]
-    rw [show n+1-σ n (δ v) = (n-σ n (δ v))+1 by omega,
+  · simp [hz,add_comm 1]
+  · simp only [hz,↓reduceIte,zero_add]
+    rw [show n+1-σ n (δ v)=(n-σ n (δ v))+1 by omega,
       pow_succ']
 
-private theorem weight_mod {n k a b:ℕ} (hk : 2*n ≤ k) (hm : a%2^k = b%2^k) :
-    digitWeight n a = digitWeight n b := by
+private lemma weight_mod {n k a b:ℕ} (hk : 2*n≤k) (hm : a%2^k=b%2^k) :
+    digitWeight n a=digitWeight n b := by
   unfold digitWeight; rw [shorts_mod hk hm]
 
 private def blockSum (n d:ℕ) (f : ℕ → ℕ) := cubeSum (2*n) (fun a => f (4*a+d))
 
 private def moment (n d:ℕ) := blockSum n d (digitWeight n)
 
-private theorem cube_times (k c:ℕ) (f : ℕ → ℕ) :
-    cubeSum k (fun a => c*f a) = c*cubeSum k f := (mul_sum ..).symm
+private lemma cube_times (k c:ℕ) (f : ℕ → ℕ) :
+    cubeSum k (fun a => c*f a)=c*cubeSum k f := (mul_sum ..).symm
 
-private theorem sum_step_zero (n:ℕ) (value : ℕ → ℕ)
-    (hv : ∀ a b : ℕ, a%2^(2*n) = b%2^(2*n) → value a = value b) :
+private lemma sum_step_zero (n:ℕ) (value : ℕ → ℕ)
+    (hv : ∀ a b : ℕ, a%2^(2*n)=b%2^(2*n) → value a=value b) :
     blockSum (n+1) 0 (fun a => value (δ a)) =
       2*(blockSum n 0 value+blockSum n 2 value) := by
   let k := 2*n
   let f := fun a => value (2*a)
-  have hm {s a b:ℕ} (hs : k ≤ s) (hab : a%2^s = b%2^s) : f a = f b := by
+  have hm {s a b:ℕ} (hs : k≤s) (hab : a%2^s=b%2^s) : f a=f b := by
     apply hv
-    exact ModEq.of_dvd (Nat.pow_dvd_pow 2 hs) (ModEq.mul_left 2 hab)
+    exact ModEq.of_dvd (pow_dvd 2 hs) (ModEq.mul_left 2 hab)
   have ha := cube_affine (k+1+1) 1 0 f (fun a b h => hm (by omega) h)
   simp only [zero_xor,iterate_one] at ha
-  have hstep (a:ℕ) : value (δ (4*a+0)) = f (P₇ a) := by simp [f,digitStep]
+  have hstep (a:ℕ) : value (δ (4*a+0))=f (P₇ a) := by simp [f,digitStep]
   unfold blockSum
-  rw [show 2*(n+1) = k+1+1 by dsimp [k]; omega]
+  rw [show 2*(n+1)=k+1+1 by dsimp [k]; omega]
   simp_rw [hstep]
-  rw [ha,cube_repeat (k+1) f (fun a => hm (by omega : k ≤ k+1)
+  rw [ha,cube_repeat (k+1) f (fun a => hm (by omega : k≤k+1)
     (by simp)), cube_split k f]
-  simp only [f,Nat.mul_add, ← Nat.mul_assoc,Nat.reduceMul,Nat.add_zero]
+  simp only [f,mul_add,← mul_assoc,Nat.reduceMul,add_zero]
   rfl
 
-private theorem sum_step_nonzero (n d:ℕ) (hd : 0 < d) (hf : d < 4) (value : ℕ → ℕ)
-    (hv : ∀ a b : ℕ, a%2^(2*n) = b%2^(2*n) → value a = value b) :
+private lemma sum_step_nonzero (n d:ℕ) (hd : 0<d) (hf : d<4) (value : ℕ → ℕ)
+    (hv : ∀ a b : ℕ, a%2^(2*n)=b%2^(2*n) → value a=value b) :
     blockSum (n+1) d (fun a => value (δ a)) =
       blockSum n 0 value+blockSum n 1 value+blockSum n 2 value+blockSum n 3 value := by
   let k := 2*n
-  have hs (a:ℕ) : value (δ (4*a+d)) = value (d ^^^ P₇ a) := by
-    have hm : (4*a+d)%4 = d := by omega
-    have hq : (4*a+d)/4 = a := by omega
-    simp [hm,hq,hd.ne',digitStep,S0018Aux.xor_comm d]
+  have hs (a:ℕ) : value (δ (4*a+d))=value (d ^^^ P₇ a) := by
+    have hm : (4*a+d)%4=d := by omega
+    have hq : (4*a+d)/4=a := by omega
+    simp [hm,hq,hd.ne',digitStep,xor_comm₇ d]
   have ha := cube_affine (k+1+1) 1 d value
-    (fun a b h => hv _ _ (ModEq.of_dvd (Nat.pow_dvd_pow 2 (show 2*n ≤ k+1+1 by dsimp [k]; omega)) h))
+    (fun a b h => hv _ _ (ModEq.of_dvd (pow_dvd 2 (show 2*n≤k+1+1 by dsimp [k]; omega)) h))
   simp only [iterate_one] at ha
   unfold blockSum
-  rw [show 2*(n+1) = k+1+1 by dsimp [k]; omega]
+  rw [show 2*(n+1)=k+1+1 by dsimp [k]; omega]
   simp_rw [hs]
   rw [ha,cube_split (k+1),cube_split k,cube_split k]
-  simp only [Nat.mul_add, ← Nat.mul_assoc,Nat.reduceMul,Nat.mul_one,Nat.add_zero,Nat.add_assoc,
+  simp only [mul_add,← mul_assoc,Nat.reduceMul,mul_one,add_zero,add_assoc,
     Nat.reduceAdd]
   dsimp only [k]
   ac_rfl
 
-private theorem moment_succ_zero (n:ℕ) :
-    moment (n+1) 0 = 2*(moment n 0+moment n 2) := by
-  have h (a:ℕ) : digitWeight (n+1) (4*a+0) = digitWeight n (δ (4*a+0)) := by
+private lemma moment_succ_zero (n:ℕ) :
+    moment (n+1) 0=2*(moment n 0+moment n 2) := by
+  have h (a:ℕ) : digitWeight (n+1) (4*a+0)=digitWeight n (δ (4*a+0)) := by
     rw [weight_succ]; simp
   unfold moment
   convert sum_step_zero n (digitWeight n) (fun _ _ => weight_mod le_rfl) using 1
   unfold blockSum; simp_rw [h]
 
-private theorem moment_succ_nonzero (n d:ℕ) (hd : 0 < d) (hf : d < 4) :
-    moment (n+1) d = 2*(moment n 0+moment n 1+moment n 2+moment n 3) := by
-  have h (a:ℕ) : digitWeight (n+1) (4*a+d) = 2*digitWeight n (δ (4*a+d)) := by
-    have hm : (4*a+d)%4 = d := by omega
+private lemma moment_succ_nonzero (n d:ℕ) (hd : 0<d) (hf : d<4) :
+    moment (n+1) d=2*(moment n 0+moment n 1+moment n 2+moment n 3) := by
+  have h (a:ℕ) : digitWeight (n+1) (4*a+d)=2*digitWeight n (δ (4*a+d)) := by
+    have hm : (4*a+d)%4=d := by omega
     rw [weight_succ,hm,ite_eq_right hd.ne']
   unfold moment
   rw [← sum_step_nonzero n d hd hf (digitWeight n) (fun _ _ => weight_mod le_rfl)]
@@ -2682,9 +2676,9 @@ private theorem moment_succ_nonzero (n d:ℕ) (hd : 0 < d) (hf : d < 4) :
   simp_rw [h]
   exact cube_times ..
 
-private theorem moment_bound (n:ℕ) :
-    6^n*moment n 0 ≤ 5*41^n ∧
-    ∀ d, 0 < d → d < 4 → 6^n*moment n d ≤ 12*41^n := by
+private lemma moment_bound (n:ℕ) :
+    6^n*moment n 0≤5*41^n ∧
+    ∀ d, 0<d → d<4 → 6^n*moment n d≤12*41^n := by
   induction n with
   | zero =>
     simp [moment, blockSum, cubeSum, digitWeight, digitShorts]
@@ -2702,27 +2696,27 @@ private theorem moment_bound (n:ℕ) :
 
 private def shortSum (n d:ℕ) := blockSum n d (σ n)
 
-private theorem shortSum_zero_step (n:ℕ) :
-    shortSum (n+1) 0 = 4^(n+1)+2*(shortSum n 0+shortSum n 2) := by
+private lemma shortSum_zero_step (n:ℕ) :
+    shortSum (n+1) 0=4^(n+1)+2*(shortSum n 0+shortSum n 2) := by
   unfold shortSum
   rw [← sum_step_zero n (σ n) (fun _ _ => shorts_mod le_rfl)]
   unfold blockSum cubeSum
-  simp only [digitShorts, Nat.add_zero, Nat.mul_mod_right,↓reduceIte, sum_add_distrib,
-    sum_const,card_range,smul_eq_mul,Nat.mul_one]
+  simp only [digitShorts,add_zero,Nat.mul_mod_right,↓reduceIte,sum_add_distrib,
+    sum_const,card_range,smul_eq_mul,mul_one]
   rw [pow_mul]; rfl
 
-private theorem shortSum_long_step (n d:ℕ) (hd : 0 < d) (hf : d < 4) :
-    shortSum (n+1) d = shortSum n 0+shortSum n 1+shortSum n 2+shortSum n 3 := by
+private lemma shortSum_long_step (n d:ℕ) (hd : 0<d) (hf : d<4) :
+    shortSum (n+1) d=shortSum n 0+shortSum n 1+shortSum n 2+shortSum n 3 := by
   unfold shortSum
   rw [← sum_step_nonzero n d hd hf (σ n) (fun _ _ => shorts_mod le_rfl)]
-  have hs (a:ℕ) : σ (n+1) (4*a+d) = σ n (δ (4*a+d)) := by
-    have hr : (4*a+d)%4 = d := by omega
-    rw [digitShorts,hr,ite_eq_right hd.ne',Nat.zero_add]
+  have hs (a:ℕ) : σ (n+1) (4*a+d)=σ n (δ (4*a+d)) := by
+    have hr : (4*a+d)%4=d := by omega
+    rw [digitShorts,hr,ite_eq_right hd.ne',zero_add]
   unfold blockSum; simp_rw [hs]
 
-private theorem shortSum_exact (n:ℕ) :
-    9*shortSum n 0+8 = (3*n+8)*4^n ∧ ∀ d, 0 < d → d < 4 →
-      9*shortSum n d+4*4^n = 3*n*4^n+4 := by
+private lemma shortSum_exact (n:ℕ) :
+    9*shortSum n 0+8=(3*n+8)*4^n ∧ ∀ d, 0<d → d<4 →
+      9*shortSum n d+4*4^n=3*n*4^n+4 := by
   induction n with
   | zero => simp [shortSum,blockSum,cubeSum,digitShorts]
   | succ n ih =>
@@ -2738,28 +2732,28 @@ private theorem shortSum_exact (n:ℕ) :
       nlinarith only [h₀,h₁,h₂,h₃]
 
 /-- Vary high bits after fixing the history. -/
-def continuation (m v a:ℕ) : ℕ := v ^^^ (2^(bitsUsed m v+2)*a)
+def continuation (m v a:ℕ) : ℕ := v ^^^ (2^(μ m v+2)*a)
 
 theorem continuation_history (m v a:ℕ) :
-    ∀ j ≤ m, (δ^[j] v)%4 = (δ^[j] (continuation m v a))%4 := by
+    ∀ j≤m,(δ^[j] v)%4=(δ^[j] (continuation m v a))%4 := by
   apply (digit_prefix_iff m _ _).mpr
-  rw [← low_bits_eq, continuation, ← xor_assoc,S0018Aux.xor_self,zero_xor]
+  rw [← low_bits_eq,continuation,← xor_assoc,xor_self₇,zero_xor]
   exact dvd_mul_right ..
 
-private theorem continuation_sum (m n v:ℕ) (f : ℕ → ℕ)
-    (hv : ∀ a b : ℕ, a%2^(2*n) = b%2^(2*n) → f a = f b) :
+private lemma continuation_sum (m n v:ℕ) (f : ℕ → ℕ)
+    (hv : ∀ a b : ℕ, a%2^(2*n)=b%2^(2*n) → f a=f b) :
     cubeSum (2*n) (fun a => f (δ^[m] (continuation m v a))) =
       blockSum n ((δ^[m] v)%4) f := by
   let z := δ^[m] v
-  have hz : z = z%4 ^^^ (4*(z/4)) := by
+  have hz : z=z%4 ^^^ (4*(z/4)) := by
     rw [xor_eq_add_of_lt_four (mod_lt _ (by decide))]; omega
   have hs (a:ℕ) : δ^[m] (continuation m v a) =
       4*((z/4) ^^^ (P₇)^[m] a)+z%4 := by
     rw [continuation,digit_tail_transport m v 2 a (by decide)]
-    change z ^^^ (4*(P₇)^[m] a) = _
+    change z ^^^ (4*(P₇)^[m] a)=_
     conv_lhs => lhs; rw [hz]
     rw [xor_assoc, ← four_mul_xor, xor_eq_add_of_lt_four (mod_lt _ (by decide)),
-      Nat.add_comm]
+      add_comm]
   simp_rw [hs]
   apply cube_affine (2*n) m (z/4) (fun a => f (4*a+z%4))
   intro a b hab
@@ -2770,10 +2764,10 @@ theorem exact_continuation_mean (m n:ℕ) :
       σ n (δ^[m] (continuation m 4 a))
     if (β m)%4=0 then 9*s+8=(3*n+8)*4^n
     else 9*s+4*4^n=3*n*4^n+4 := by
-  have hp : 4^n = 2^(2*n) := by rw [pow_mul]; rfl
+  have hp : 4^n=2^(2*n) := by rw [pow_mul]; rfl
   have hs := continuation_sum m n 4 (σ n) (fun _ _ => shorts_mod le_rfl)
   rw [← boundary_orbit] at hs
-  change cubeSum (2*n) _ = shortSum n ((β m)%4) at hs
+  change cubeSum (2*n) _=shortSum n ((β m)%4) at hs
   dsimp only
   simp only [cubeSum] at hs
   rw [← hp] at hs
@@ -2785,52 +2779,52 @@ theorem exact_continuation_mean (m n:ℕ) :
 /-- Completions with few short blocks in the next 11t steps. -/
 def thinCompletions (m t:ℕ) (slack : ℕ := 0) : ℕ :=
   ((range (2^(2*(11*t)))).filter fun a =>
-    σ (11*t) (δ^[m] (continuation m 4 a)) ≤ 2*t+slack).card
+    σ (11*t) (δ^[m] (continuation m 4 a))≤2*t+slack).card
 
 theorem thin_completion_bound (m t:ℕ) (slack : ℕ := 0) :
-    4^t*thinCompletions m t slack ≤ (2^slack*12)*3^t*4^(11*t) := by
+    4^t*thinCompletions m t slack≤(2^slack*12)*3^t*4^(11*t) := by
   let n := 11*t
   let d := (δ^[m] 4)%4
   let state := fun a => δ^[m] (continuation m 4 a)
-  have hsum : cubeSum (2*n) (fun a => digitWeight n (state a)) = moment n d :=
+  have hsum : cubeSum (2*n) (fun a => digitWeight n (state a))=moment n d :=
     continuation_sum m n 4 _ (fun _ _ => weight_mod le_rfl)
-  have hcount : 2^(9*t)*thinCompletions m t slack ≤ 2^slack*moment n d := by
+  have hcount : 2^(9*t)*thinCompletions m t slack≤2^slack*moment n d := by
     rw [← hsum]
     unfold thinCompletions cubeSum
     rw [card_eq_sum_ones,mul_sum,sum_filter,mul_sum]
     apply sum_le_sum
     intro a _
     split_ifs with h
-    · rw [Nat.mul_one,digitWeight,← pow_add]
+    · rw [mul_one,digitWeight,← pow_add]
       apply pow2_mono
-      change σ n (state a) ≤ 2*t+slack at h
+      change σ n (state a)≤2*t+slack at h
       dsimp only [n] at *; omega
     · exact Nat.zero_le _
-  have hb : 6^n*moment n d ≤ 12*41^n := by
+  have hb : 6^n*moment n d≤12*41^n := by
     by_cases hd : d=0
     · rw [hd]; exact (moment_bound n).1.trans (by omega)
     · exact (moment_bound n).2 d (by omega) (mod_lt _ (by decide))
   let B := (6:ℕ)^11*2^9
   let C := (41:ℕ)^11
-  have hbad : B^t*thinCompletions m t slack ≤ (2^slack*12)*C^t := by
-    have hh := Nat.mul_le_mul_left (6^n) hcount
-    rw [Nat.mul_left_comm (6^n) (2^slack)] at hh
-    have hh' := hh.trans (Nat.mul_le_mul_left (2^slack) hb)
-    simpa only [B,C,mul_pow,← pow_mul,← Nat.mul_assoc,n] using hh'
-  have hnum : 4*C ≤ 3*4^11*B := by decide +kernel
+  have hbad : B^t*thinCompletions m t slack≤(2^slack*12)*C^t := by
+    have hh := mul_le_left (6^n) hcount
+    rw [mul_left_comm (6^n) (2^slack)] at hh
+    have hh' := hh.trans (mul_le_left (2^slack) hb)
+    simpa only [B,C,mul_pow,← pow_mul,← mul_assoc,n] using hh'
+  have hnum : 4*C≤3*4^11*B := by decide +kernel
   have hpow := pow_le_pow_left hnum t
   rw [mul_pow,mul_pow,mul_pow,← pow_mul (4:ℕ) 11 t] at hpow
-  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < B^t by dsimp [B]; positivity)
+  refine Nat.le_of_mul_le_mul_left ?_ (show 0<B^t by dsimp [B]; positivity)
   calc
-    B^t*(4^t*thinCompletions m t slack) = 4^t*(B^t*thinCompletions m t slack) := by ring
-    _ ≤ 4^t*((2^slack*12)*C^t) := Nat.mul_le_mul_left _ hbad
-    _ = (2^slack*12)*(4^t*C^t) := by ring
-    _ ≤ (2^slack*12)*((3^t*4^(11*t))*B^t) := Nat.mul_le_mul_left _ hpow
-    _ = B^t*((2^slack*12)*3^t*4^(11*t)) := by ring
+    B^t*(4^t*thinCompletions m t slack)=4^t*(B^t*thinCompletions m t slack) := by ring
+    _≤4^t*((2^slack*12)*C^t) := mul_le_left _ hbad
+    _=(2^slack*12)*(4^t*C^t) := by ring
+    _≤(2^slack*12)*((3^t*4^(11*t))*B^t) := mul_le_left _ hpow
+    _=B^t*((2^slack*12)*3^t*4^(11*t)) := by ring
 
 /-! Natural unbounded starts, with parameter zero giving 71. -/
 
-private def seedTail (m a:ℕ) := 2^(bitsUsed m 4+1)*P₇ a
+private def seedTail (m a:ℕ) := 2^(μ m 4+1)*P₇ a
 
 def familySeed (m a:ℕ) := 71 ^^^ clMul 18200 (expand4 (seedTail m a))
 
@@ -2838,70 +2832,70 @@ def familyState (m a:ℕ) : State × ℕ := (.s0,1 ^^^ P₇ (seedTail m a))
 
 private def mixTail (a:ℕ) := (P₇)^[2] (adjacent a)
 
-@[simp] theorem familySeed_zero (m:ℕ) : familySeed m 0 = 71 := by
+@[simp] theorem familySeed_zero (m:ℕ) : familySeed m 0=71 := by
   simp [familySeed,seedTail,clMul_zero_right,expand4_zero]
 
 theorem familySeed_injective (m:ℕ) : Injective (familySeed m) := by
   intro a b he
   unfold familySeed at he
   have hh := xor_cancel_left he
-  rw [show 18200 = 2*(2*(2*2275)) by decide] at hh
-  simp only [clMul_two_mul_left, Nat.mul_right_inj (by decide : (2:ℕ) ≠ 0)] at hh
+  rw [show 18200=2*(2*(2*2275)) by decide] at hh
+  simp only [clMul_two_mul_left,Nat.mul_right_inj (by decide : (2:ℕ)≠0)] at hh
   have htail := expand4_injective (clMul_injective_of_odd (by decide : 2275%2=1) hh)
   unfold seedTail at htail
   exact clMul_injective_of_odd (by decide : 7%2=1)
     (Nat.eq_of_mul_eq_mul_left (by positivity) htail)
 
-private theorem family_reaches (m a:ℕ) : CL7^[3] (familySeed m a) = lift (familyState m a) := by
+private lemma family_reaches (m a:ℕ) : CL7^[3] (familySeed m a)=lift (familyState m a) := by
   let b := seedTail m a
   have h := CL7_iter_affine 3 (71,18200) (expand4 b) (by decide +kernel)
-  change CL7^[3] (familySeed m a) = _ at h
+  change CL7^[3] (familySeed m a)=_ at h
   rw [h]
   change (symStep^[3] (71,18200)).1 ^^^ clMul (symStep^[3] (71,18200)).2 (expand4 b) =
     10 ^^^ clMul 175 (expand4 (1 ^^^ P₇ b))
   rw [expand4_xor,clMul_xor_right,clMul_expand4_1,clMul_expand4_clMul7,← xor_assoc,
-    show (symStep^[3] (71,18200)) = (165,42335) by decide +kernel]
+    show (symStep^[3] (71,18200))=(165,42335) by decide +kernel]
   rfl
 
-private theorem family_word (m a:ℕ) :
-    boundaryWord (pack (proj (familyState m a))) = continuation m 4 (mixTail a) := by
-  let s := bitsUsed m 4+1
-  have hpack : pack (proj (familyState m a)) = 2 ^^^ (2*P₇ (seedTail m a)) := by
-    change (0 ^^^ (2*(1 ^^^ P₇ (seedTail m a)))) = _
+private lemma family_word (m a:ℕ) :
+    boundaryWord (pack (proj (familyState m a)))=continuation m 4 (mixTail a) := by
+  let s := μ m 4+1
+  have hpack : pack (proj (familyState m a))=2 ^^^ (2*P₇ (seedTail m a)) := by
+    change (0 ^^^ (2*(1 ^^^ P₇ (seedTail m a))))=_
     rw [zero_xor,two_mul_xor]
   rw [hpack,boundary_xor,adjacent_double,adjacent_mul_seven,seedTail,adjacent_shift,
     adjacent_mul_seven,clMul_pow_two]
   change 4 ^^^ (2*(2^s*P₇ (P₇ (adjacent a)))) =
     4 ^^^ (2^(s+1)*P₇ (P₇ (adjacent a)))
-  rw [pow_succ' 2 s, Nat.mul_assoc]
+  rw [pow_succ' 2 s,mul_assoc]
 
 theorem familySeed_prefix (m a:ℕ) :
-    ∀ j < T₇ m, (CL7^[j] (familySeed m a))%2 = (CL7^[j] 71)%2 := by
+    ∀ j<T₇ m,(CL7^[j] (familySeed m a))%2=(CL7^[j] 71)%2 := by
   apply raw_parity_prefix
   have hc := bitsUsed_orbit m 0
-  change bitsUsed m 4+F (0+m) = 2*m+F 0 at hc
-  simp only [Nat.zero_add,fastCount,Nat.add_zero] at hc
+  change μ m 4+F (0+m)=2*m+F 0 at hc
+  simp only [zero_add,fastCount,add_zero] at hc
   have ht := time_identity m
   rw [← fastCount_eq_shortCount] at ht
   unfold familySeed seedTail
-  rw [expand4_shift,clMul_shift,xor_mod_two_pow]
-  have hd : 2^(T₇ m) ∣ 2^(4*(bitsUsed m 4+1))*clMul 18200 (expand4 (P₇ a)) :=
-    (Nat.pow_dvd_pow 2 (by omega)).trans (dvd_mul_right ..)
+  rw [expand4_shift,clMul_shift,xor_mod]
+  have hd : 2^(T₇ m) ∣ 2^(4*(μ m 4+1))*clMul 18200 (expand4 (P₇ a)) :=
+    (pow_dvd 2 (by omega)).trans (dvd_mul_right ..)
   rw [Nat.mod_eq_zero_of_dvd hd,xor_zero]
 
-theorem familySeed_unbounded (m a B:ℕ) : ∃ t, B < CL7^[t] (familySeed m a) := by
-  let p := bitsUsed m 4+2
+theorem familySeed_unbounded (m a B:ℕ) : ∃ t, B<CL7^[t] (familySeed m a) := by
+  let p := μ m 4+2
   let z := 7 ^^^ (2^(p+2)*P₇ (adjacent a))
-  have hz : modP z = (false,false) := by
-    have he : z = P₇ (1 ^^^ (2^(p+2)*adjacent a)) := by
+  have hz : modP z=(false,false) := by
+    have he : z=P₇ (1 ^^^ (2^(p+2)*adjacent a)) := by
       rw [clMul_xor_right,clMul_pow_two,show P₇ 1=7 by decide +kernel]
     rw [he,modP_clMul_seven]
   have ho : z%2=1 := by
     dsimp only [z]
-    rw [mod_two_xor,pow_succ',Nat.mul_assoc,show 2*(2^(p+1)*P₇ (adjacent a))%2=0 by omega]
+    rw [mod_two_xor,pow_succ',mul_assoc,show 2*(2^(p+1)*P₇ (adjacent a))%2=0 by omega]
     decide
-  have hnext : δ z = continuation m 4 (mixTail a) := by
-    have he : 2^(p+2)*P₇ (adjacent a) = 4*(2^p*P₇ (adjacent a)) := by
+  have hnext : δ z=continuation m 4 (mixTail a) := by
+    have he : 2^(p+2)*P₇ (adjacent a)=4*(2^p*P₇ (adjacent a)) := by
       rw [pow_add]; ring
     dsimp only [z]
     rw [he,digitStep_split,ite_eq_right (by decide : 7%4≠0), clMul_pow_two]
@@ -2910,44 +2904,44 @@ theorem familySeed_unbounded (m a B:ℕ) : ∃ t, B < CL7^[t] (familySeed m a) :
   have hinj := no_parent_orbit hz ho
   have hi : Injective (fun j : ℕ => δ^[j] (boundaryWord (pack (proj (familyState m a))))) := by
     intro i j he
-    change δ^[i] _ = δ^[j] _ at he
-    rw [family_word,← hnext,← iterate_succ_apply,← iterate_succ_apply] at he
+    change δ^[i] _=δ^[j] _ at he
+    rw [family_word,← hnext,← iter_succ,← iter_succ] at he
     exact Nat.succ.inj (hinj he)
   obtain ⟨t,ht⟩ := lift_unbounded (familyState m a) hi B
-  exact ⟨t+3,by rwa [iterate_add_apply,family_reaches]⟩
+  exact ⟨t+3,by rwa [iter_add,family_reaches]⟩
 
-private theorem elapsed_shorts (x : State × ℕ) (i:ℕ) :
-    elapsed x i+4*σ i (boundaryWord (pack (proj x))) = 8*i := by
+private lemma elapsed_shorts (x : State × ℕ) (i:ℕ) :
+    elapsed x i+4*σ i (boundaryWord (pack (proj x)))=8*i := by
   have hsplit (n v:ℕ) : σ (n+1) v =
       σ n v+if (δ^[n] v)%4=0 then 1 else 0 := by
     induction n generalizing v with
     | zero => simp [digitShorts]; rfl
     | succ n ih =>
-      rw [digitShorts,ih,digitShorts,iterate_succ_apply]
+      rw [digitShorts,ih,digitShorts,iter_succ]
       omega
   induction i with
   | zero => rfl
   | succ i ih =>
     rw [elapsed,hsplit,← lift_boundary]
     have he := (boundary_fast_iff (pack (proj (step3^[i] x)))).trans (fast_test_proj _)
-    rw [dvd_iff_mod_eq_zero] at he
+    rw [dvd_mod] at he
     rcases step_length (step3^[i] x) with hh | hh
     · rw [ite_eq_left (he.mpr hh)]; omega
     · rw [ite_eq_right (fun hz => by have := he.mp hz; omega)]; omega
 
-private theorem family_at_prefix (m a:ℕ) :
-    CL7^[T₇ m] (familySeed m a) = lift (step3^[m] (familyState m a)) := by
+private lemma family_at_prefix (m a:ℕ) :
+    CL7^[T₇ m] (familySeed m a)=lift (step3^[m] (familyState m a)) := by
   have he := elapsed_shorts (familyState m a) m
   rw [family_word] at he
   have hhist := continuation_history m 4 (mixTail a)
   have hs := shorts_of_history m _ _ (fun j hj => hhist j hj.le)
   have hcount := shorts_from_71 m 0
-  change σ m 4+0 = _ at hcount
-  simp only [Nat.add_zero,Nat.zero_add] at hcount
+  change σ m 4+0=_ at hcount
+  simp only [add_zero,zero_add] at hcount
   have ht := time_identity m
   rw [← fastCount_eq_shortCount] at ht
-  rw [show T₇ m = elapsed (familyState m a) m+3 by omega,
-    iterate_add_apply,family_reaches,lift_elapsed]
+  rw [show T₇ m=elapsed (familyState m a) m+3 by omega,
+    iter_add,family_reaches,lift_elapsed]
 
 /-- Raw length of the following 11t blocks. -/
 def familyWindow (m t a:ℕ) := elapsed (step3^[m] (familyState m a)) (11*t)
@@ -2955,35 +2949,35 @@ def familyWindow (m t a:ℕ) := elapsed (step3^[m] (familyState m a)) (11*t)
 private def windowShorts (m t a:ℕ) :=
   σ (11*t) (δ^[m] (continuation m 4 (mixTail a)))
 
-private theorem low_raw_window {m t a:ℕ}
+private lemma low_raw_window {m t a:ℕ}
     (h : 20*oddCount CL7 (CL7^[T₇ m] (familySeed m a)) (familyWindow m t a) <
-      11*familyWindow m t a) : windowShorts m t a ≤ 2*t := by
+      11*familyWindow m t a) : windowShorts m t a≤2*t := by
   rw [family_at_prefix] at h
   let x := step3^[m] (familyState m a)
   have ht := elapsed_shorts x (11*t)
   change elapsed x (11*t)+4*σ (11*t)
-    (boundaryWord (pack (proj (step3^[m] (familyState m a))))) = _ at ht
+    (boundaryWord (pack (proj (step3^[m] (familyState m a)))))=_ at ht
   rw [lift_boundary,family_word] at ht
   have ho := odds_elapsed x (11*t)
-  have hoff : stateOffset x.1 ≤ 1 := by cases x.1 <;> decide
-  change 20*oddCount CL7 (lift x) (elapsed x (11*t)) < 11*elapsed x (11*t) at h
+  have hoff : stateOffset x.1≤1 := by cases x.1 <;> decide
+  change 20*oddCount CL7 (lift x) (elapsed x (11*t))<11*elapsed x (11*t) at h
   unfold windowShorts; omega
 
-private theorem family_reindex (m n:ℕ) (f : ℕ → ℕ)
-    (hf : ∀ a b : ℕ, a%2^(2*n) = b%2^(2*n) → f a = f b) :
+private lemma family_reindex (m n:ℕ) (f : ℕ → ℕ)
+    (hf : ∀ a b : ℕ, a%2^(2*n)=b%2^(2*n) → f a=f b) :
     cubeSum (2*n) (fun a => f (δ^[m] (continuation m 4 (mixTail a)))) =
     cubeSum (2*n) (fun a => f (δ^[m] (continuation m 4 a))) := by
   let k := 2*n
   let score := fun a => f (δ^[m] (continuation m 4 a))
-  have hcomp (a b:ℕ) (hab : a%2^k=b%2^k) : score a = score b := by
-    have he : ((P₇)^[m] a)%2^k = ((P₇)^[m] b)%2^k := by
+  have hcomp (a b:ℕ) (hab : a%2^k=b%2^k) : score a=score b := by
+    have he : ((P₇)^[m] a)%2^k=((P₇)^[m] b)%2^k := by
       rw [← low_bits_eq,← P_iter_xor]
       exact (pow_two_dvd_map _ (P_iter_double m) (P_iter_parity m) k _).mpr
         ((low_bits_eq k _ _).mpr hab)
     apply hf
     unfold continuation
     rw [digit_tail_transport m 4 2 a (by decide),digit_tail_transport m 4 2 b (by decide),
-      xor_mod_two_pow,xor_mod_two_pow,ModEq.mul_left (2^2) he]
+      xor_mod,xor_mod,ModEq.mul_left (2^2) he]
   have hs := cube_permute k 0 mixTail
     (fun a b => by simp only [mixTail,adjacent_xor,P_iter_xor])
     (fun a => by simp only [mixTail,adjacent_double,P_iter_double])
@@ -2991,21 +2985,21 @@ private theorem family_reindex (m n:ℕ) (f : ℕ → ℕ)
   simp only [zero_xor] at hs
   exact hs
 
-private theorem family_tail_bound (m t slack:ℕ) (P : ℕ → Prop) [DecidablePred P]
-    (hP : ∀ a, P a → windowShorts m t a ≤ 2*t+slack) :
+private lemma family_tail_bound (m t slack:ℕ) (P : ℕ → Prop) [DecidablePred P]
+    (hP : ∀ a, P a → windowShorts m t a≤2*t+slack) :
     4^t*((range (2^(2*(11*t)))).filter P).card ≤
       (2^slack*12)*3^t*4^(11*t) := by
   let n := 11*t
   let k := 2*n
-  let score := fun a => if σ n (δ^[m] (continuation m 4 a)) ≤ 2*t+slack then 1 else 0
-  have hs : cubeSum k (fun a => score (mixTail a)) = cubeSum k score := by
-    apply family_reindex m n (fun v => if σ n v ≤ 2*t+slack then 1 else 0)
+  let score := fun a => if σ n (δ^[m] (continuation m 4 a))≤2*t+slack then 1 else 0
+  have hs : cubeSum k (fun a => score (mixTail a))=cubeSum k score := by
+    apply family_reindex m n (fun v => if σ n v≤2*t+slack then 1 else 0)
     intro a b hab
     rw [shorts_mod le_rfl hab]
-  have hcard : cubeSum k score = thinCompletions m t slack := by
+  have hcard : cubeSum k score=thinCompletions m t slack := by
     unfold cubeSum thinCompletions
     rw [card_eq_sum_ones,sum_filter]
-  refine (Nat.mul_le_mul_left (4^t) ?_).trans (thin_completion_bound m t slack)
+  refine (mul_le_left (4^t) ?_).trans (thin_completion_bound m t slack)
   rw [← hcard,← hs,card_eq_sum_ones,sum_filter]
   apply sum_le_sum
   intro a _
@@ -3016,7 +3010,7 @@ theorem family_low_density_bound (m t:ℕ) :
     let bad := (range (2^(2*(11*t)))).filter fun a =>
       20*oddCount CL7 (CL7^[T₇ m] (familySeed m a)) (familyWindow m t a) <
         11*familyWindow m t a
-    4^t*bad.card ≤ 12*3^t*4^(11*t) := by
+    4^t*bad.card≤12*3^t*4^(11*t) := by
   exact family_tail_bound m t 0 _ (fun _ h => low_raw_window h)
 
 /-- Test all prefixes in eleven blocks. -/
@@ -3025,73 +3019,73 @@ def badGroup (t a:ℕ) : Prop :=
     let i := 11*t+j.val
     let x := familyState 0 a
     let k := 3+elapsed x i+r.val
-    r.val < step3Steps (step3^[i] x) ∧ 20*oddCount CL7 (familySeed 0 a) k < 11*k
+    r.val<step3Steps (step3^[i] x) ∧ 20*oddCount CL7 (familySeed 0 a) k<11*k
 
 private instance (t a:ℕ) : Decidable (badGroup t a) := by unfold badGroup; infer_instance
 
-private theorem digitShorts_mono (n j v:ℕ) : σ n v ≤ σ (n+j) v := by
+private lemma digitShorts_mono (n j v:ℕ) : σ n v≤σ (n+j) v := by
   induction n generalizing v with
   | zero => exact Nat.zero_le _
   | succ n ih =>
     rw [Nat.succ_add,digitShorts,digitShorts]
     exact Nat.add_le_add_left (ih _) _
 
-private theorem partial_surplus (s : State) (a j:ℕ) (hj : j < step3Steps (s,a)) :
-    j ≤ 1+2*stateOffset s+2*oddCount CL7 (lift (s,a)) j := by
+private lemma partial_surplus (s : State) (a j:ℕ) (hj : j<step3Steps (s,a)) :
+    j≤1+2*stateOffset s+2*oddCount CL7 (lift (s,a)) j := by
   have hj8 : j<8 := by have := step_length (s,a); omega
   rw [lift_local_count s a j hj8.le]
   let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
-  have hl : step3Steps (s,a) = step3Steps (s,d.val) := by
+  have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
     dsimp only [d]; cases s <;> simp [step3Steps, Nat.mod_mod_of_dvd]
-  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val < step3Steps (u,b.val) →
-      t.val ≤ 1+2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val := by
+  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val<step3Steps (u,b.val) →
+      t.val≤1+2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val := by
     cases u <;> revert b <;> decide +kernel
   exact hc s d ⟨j,hj8⟩ (hl ▸ hj)
 
-private theorem bad_group_implies_thin {t a:ℕ} (h : badGroup t a) :
-    windowShorts 0 t a ≤ 2*t+2 := by
+private lemma bad_group_implies_thin {t a:ℕ} (h : badGroup t a) :
+    windowShorts 0 t a≤2*t+2 := by
   obtain ⟨j,r,hrange,hh⟩ := h
   let x := familyState 0 a
   let i := 11*t+j.val
   let v := boundaryWord (pack (proj x))
-  change 20*oddCount CL7 (familySeed 0 a) (3+elapsed x i+r.val) < 11*(3+elapsed x i+r.val) at hh
+  change 20*oddCount CL7 (familySeed 0 a) (3+elapsed x i+r.val)<11*(3+elapsed x i+r.val) at hh
   rw [count_add,count_add,family_reaches] at hh
   have hthree : oddCount CL7 (familySeed 0 a) 3=2 :=
     (affine_count 3 (71,18200) (expand4 (seedTail 0 a)) (by decide +kernel)).trans (by decide +kernel)
-  have ht : elapsed x i+4*σ i v = 8*i := elapsed_shorts x i
+  have ht : elapsed x i+4*σ i v=8*i := elapsed_shorts x i
   have ho := odds_elapsed x i
   have hz : stateOffset x.1=0 := rfl
-  have hmono : σ (11*t) v ≤ σ i v := digitShorts_mono _ j.val _
-  have hv : v = continuation 0 4 (mixTail a) := family_word 0 a
-  change σ (11*t) (continuation 0 4 (mixTail a)) ≤ _
+  have hmono : σ (11*t) v≤σ i v := digitShorts_mono _ j.val _
+  have hv : v=continuation 0 4 (mixTail a) := family_word 0 a
+  change σ (11*t) (continuation 0 4 (mixTail a))≤_
   rw [← hv]
   have hj := j.isLt
   have hr := r.isLt
-  have hstart : CL7^[3+elapsed x i] (familySeed 0 a) = lift (step3^[i] x) := by
-    rw [Nat.add_comm,iterate_add_apply,family_reaches]
+  have hstart : CL7^[3+elapsed x i] (familySeed 0 a)=lift (step3^[i] x) := by
+    rw [add_comm,iter_add,family_reaches]
     exact lift_elapsed x i
   have hphase := partial_surplus (step3^[i] x).1 (step3^[i] x).2 r.val hrange
-  change r.val ≤ 1+2*stateOffset (step3^[i] x).1+2*oddCount CL7 (lift (step3^[i] x)) r.val at hphase
+  change r.val≤1+2*stateOffset (step3^[i] x).1+2*oddCount CL7 (lift (step3^[i] x)) r.val at hphase
   rw [hstart] at hh
-  change 20*(oddCount CL7 (familySeed 0 a) 3+oddCount CL7 (lift x) (elapsed x i)+_) < _ at hh
+  change 20*(oddCount CL7 (familySeed 0 a) 3+oddCount CL7 (lift x) (elapsed x i)+_)<_ at hh
   dsimp only [i] at *; omega
 
 /-- An exponentially small exceptional fraction. -/
 theorem bad_group_bound (t:ℕ) :
-    4^t*((range (4^(11*t))).filter (badGroup t)).card ≤ 48*3^t*4^(11*t) := by
-  conv_lhs => rw [show (4:ℕ)^(11*t) = 2^(2*(11*t)) by rw [pow_mul (2:ℕ) 2 (11*t)]; rfl]
+    4^t*((range (4^(11*t))).filter (badGroup t)).card≤48*3^t*4^(11*t) := by
+  conv_lhs => rw [show (4:ℕ)^(11*t)=2^(2*(11*t)) by rw [pow_mul (2:ℕ) 2 (11*t)]; rfl]
   exact family_tail_bound 0 t 2 _ (fun _ h => bad_group_implies_thin h)
 
 /-- The distinguished parameter must eventually avoid all bad groups. -/
 theorem density_iff_zero_avoids_bad_groups :
-    Collatz.S.S0102 ↔ ∃ T : ℕ, ∀ t ≥ T, ¬ badGroup t 0 := by
-  have hx : familyState 0 0 = (.s0,1) := by
+    S0102 ↔ ∃ T : ℕ, ∀ t≥T, ¬ badGroup t 0 := by
+  have hx : familyState 0 0=(.s0,1) := by
     simp [familyState,seedTail,clMul_zero_right]
-  have ht (i:ℕ) : 3+elapsed (.s0,1) i = T₇ i := by
+  have ht (i:ℕ) : 3+elapsed (.s0,1) i=T₇ i := by
     induction i with
     | zero => rfl
-    | succ i ih => rw [elapsed,blockTime,← Nat.add_assoc,ih]; rfl
-  have hl (i:ℕ) : i ≤ T₇ i := by
+    | succ i ih => rw [elapsed,blockTime,← add_assoc,ih]; rfl
+  have hl (i:ℕ) : i≤T₇ i := by
     have h := elapsed_bounds (.s0,1) i
     rw [← ht]; omega
   constructor
@@ -3108,12 +3102,12 @@ theorem density_iff_zero_avoids_bad_groups :
       by_contra! hp
       exact (not_lt.mpr ((blockTime_mono (Nat.succ_le_of_lt hp)).trans hk)) hj
     rw [blockTime] at hj
-    have hs := step_length (blockState i)
+    have hs := step_length (B₇ i)
     by_contra! hfail
     apply hT (i/11) (by omega)
     refine ⟨⟨i%11,by omega⟩,⟨k-T₇ i,by omega⟩,?_⟩
     simp only [hx,ht,familySeed_zero,show 11*(i/11)+i%11=i by omega]
-    change k-T₇ i < step3Steps (blockState i) ∧ _
+    change k-T₇ i<step3Steps (B₇ i) ∧ _
     rw [show T₇ i+(k-T₇ i)=k by omega]
     exact ⟨by omega,hfail⟩
 
@@ -3125,11 +3119,11 @@ def matchesFlags : List Bool → ℕ → Bool
 
 def flagValue (l : List Bool) (v:ℕ) : ℕ := if matchesFlags l v then 1 else 0
 
-private theorem flags_mod (l : List Bool) (a b:ℕ)
-    (hm : a%2^(2*l.length) = b%2^(2*l.length)) : flagValue l a = flagValue l b := by
+private lemma flags_mod (l : List Bool) (a b:ℕ)
+    (hm : a%2^(2*l.length)=b%2^(2*l.length)) : flagValue l a=flagValue l b := by
   have hist (l : List Bool) (u v:ℕ)
-      (h : ∀ j < l.length, (δ^[j] u)%4 = (δ^[j] v)%4) :
-      matchesFlags l u = matchesFlags l v := by
+      (h : ∀ j<l.length,(δ^[j] u)%4=(δ^[j] v)%4) :
+      matchesFlags l u=matchesFlags l v := by
     induction l generalizing u v with
     | nil => rfl
     | cons c l ih =>
@@ -3137,14 +3131,14 @@ private theorem flags_mod (l : List Bool) (a b:ℕ)
       change u%4=v%4 at h₀
       simp only [matchesFlags,h₀]
       rw [ih (δ u) (δ v) (fun j hj => ?_)]
-      simpa only [← iterate_succ_apply] using h (j+1) (by simpa using hj)
+      simpa only [← iter_succ] using h (j+1) (by simpa using hj)
   cases l with
   | nil => rfl
   | cons c l =>
     have hb := shorts_cost l.length a
     have hp := (digit_prefix_iff l.length a b).mpr (ModEq.of_dvd
-      (Nat.pow_dvd_pow 2 (by simp only [List.length_cons]; omega :
-        bitsUsed l.length a+2 ≤ 2*(c::l).length)) hm)
+      (pow_dvd 2 (by simp only [List.length_cons]; omega :
+        μ l.length a+2≤2*(c::l).length)) hm)
     unfold flagValue
     rw [hist _ _ _ (fun j hj => hp j (by simpa using hj))]
 
@@ -3152,15 +3146,15 @@ private def flagMass : Bool → List Bool → ℕ
   | _, [] => 1
   | b, c::l => (if b then 2 else if c then 1 else 3)*flagMass c l
 
-private theorem flagSum (b : Bool) (l : List Bool) (d:ℕ) (hd : d < 4) :
+private lemma flagSum (b : Bool) (l : List Bool) (d:ℕ) (hd : d<4) :
     blockSum (b::l).length d (flagValue (b::l)) =
-      if decide (d%4=0) = b then 4*flagMass b l else 0 := by
+      if decide (d%4=0)=b then 4*flagMass b l else 0 := by
   have hstep (a:ℕ) : flagValue (b::l) (4*a+d) =
-      if decide (d%4=0) = b then flagValue l (δ (4*a+d)) else 0 := by
+      if decide (d%4=0)=b then flagValue l (δ (4*a+d)) else 0 := by
     have hm : (4*a+d)%4=d%4 := by omega
     simp only [flagValue,matchesFlags,hm]
-    by_cases h : decide (d%4=0) = b <;> simp [h]
-  by_cases h : decide (d%4=0) = b
+    by_cases h : decide (d%4=0)=b <;> simp [h]
+  by_cases h : decide (d%4=0)=b
   · rw [ite_eq_left h]
     have he : blockSum (b::l).length d (flagValue (b::l)) =
         blockSum (l.length+1) d (fun v => flagValue l (δ v)) := by
@@ -3170,20 +3164,20 @@ private theorem flagSum (b : Bool) (l : List Bool) (d:ℕ) (hd : d < 4) :
     induction l generalizing b d with
     | nil => simp [blockSum,cubeSum,flagValue,matchesFlags,flagMass]
     | cons c l ih =>
-      have hrec (j:ℕ) (hj : j < 4) : blockSum (c::l).length j (flagValue (c::l)) =
-          if decide (j%4=0) = c then 4*flagMass c l else 0 := by
-        by_cases hc : decide (j%4=0) = c
+      have hrec (j:ℕ) (hj : j<4) : blockSum (c::l).length j (flagValue (c::l)) =
+          if decide (j%4=0)=c then 4*flagMass c l else 0 := by
+        by_cases hc : decide (j%4=0)=c
         · rw [ite_eq_left hc,← ih c j hj hc]
           unfold blockSum
           apply congrArg (cubeSum _)
           funext a
-          have hm : (4*a+j)%4 = j%4 := by omega
+          have hm : (4*a+j)%4=j%4 := by omega
           simp [flagValue,matchesFlags,hm,hc]
         · rw [ite_eq_right hc]
           unfold blockSum cubeSum
           apply sum_eq_zero
           intro a _
-          have hm : (4*a+j)%4 = j%4 := by omega
+          have hm : (4*a+j)%4=j%4 := by omega
           simp [flagValue,matchesFlags,hm,hc]
       by_cases hz : d=0
       · subst d
@@ -3191,7 +3185,7 @@ private theorem flagSum (b : Bool) (l : List Bool) (d:ℕ) (hd : d < 4) :
         cases b <;> cases c <;> simp_all [flagMass] <;> omega
       · rw [sum_step_nonzero _ d (by omega) hd _ (flags_mod _),hrec 0 (by decide),
           hrec 1 (by decide),hrec 2 (by decide),hrec 3 (by decide)]
-        have hd' : d%4 ≠ 0 := by omega
+        have hd' : d%4≠0 := by omega
         cases b <;> cases c <;> simp_all [flagMass]
         omega
   · rw [ite_eq_right h]
@@ -3205,14 +3199,14 @@ def gapFlags : List ℕ → List Bool
   | [] => []
   | k::ks => List.replicate k false ++ true :: gapFlags ks
 
-private theorem gapMass (ks : List ℕ) :
-    flagMass true (gapFlags ks) = (ks.map fun k => 2*3^(k-1)).prod := by
+private lemma gapMass (ks : List ℕ) :
+    flagMass true (gapFlags ks)=(ks.map fun k => 2*3^(k-1)).prod := by
   have hl (k:ℕ) (l : List Bool) :
-      flagMass false (List.replicate k false ++ true::l) = 3^k*flagMass true l := by
+      flagMass false (List.replicate k false ++ true::l)=3^k*flagMass true l := by
     induction k with
     | zero => simp [flagMass]
     | succ k ih =>
-      rw [List.replicate_succ,List.cons_append,flagMass,ih,pow_succ']; simp [Nat.mul_assoc]
+      rw [List.replicate_succ,List.cons_append,flagMass,ih,pow_succ']; simp [mul_assoc]
   induction ks with
   | nil => rfl
   | cons k ks ih =>
@@ -3228,19 +3222,19 @@ theorem return_pattern_mass (r:ℕ) (ks : List ℕ) :
     let m := τ r
     let l := true :: gapFlags ks
     (∑ a ∈ range (4^l.length), flagValue l
-      (δ^[m] (continuation m 4 a))) = 4*(ks.map fun k => 2*3^(k-1)).prod := by
+      (δ^[m] (continuation m 4 a)))=4*(ks.map fun k => 2*3^(k-1)).prod := by
   let m := τ r
   let l := true :: gapFlags ks
   have hh := (hit_exact r).1
-  have hfast := (prefix_fast_test m).mpr (hh ▸ (hitWord r).property)
+  have hfast := (prefix_fast_test m).mpr (hh ▸ (H₇ r).property)
   have hz := (boundary_fast_iff _).mpr hfast
   change 4 ∣ β m at hz
-  rw [dvd_iff_mod_eq_zero,boundary_orbit] at hz
+  rw [dvd_mod,boundary_orbit] at hz
   have ha := continuation_sum m l.length 4 (flagValue l) (flags_mod l)
   rw [hz] at ha
-  change (∑ a ∈ range (4^l.length), flagValue l (δ^[m] (continuation m 4 a))) = _
-  rw [show (4:ℕ)^l.length = 2^(2*l.length) by rw [pow_mul]; rfl]
-  change cubeSum (2*l.length) _ = 4*(ks.map fun k => 2*3^(k-1)).prod
+  change (∑ a ∈ range (4^l.length),flagValue l (δ^[m] (continuation m 4 a)))=_
+  rw [show (4:ℕ)^l.length=2^(2*l.length) by rw [pow_mul]; rfl]
+  change cubeSum (2*l.length) _=4*(ks.map fun k => 2*3^(k-1)).prod
   rw [ha,flagSum true (gapFlags ks) 0 (by decide),ite_eq_left (by decide),gapMass]
 
 theorem family_return_pattern_mass (r:ℕ) (ks : List ℕ) :
@@ -3251,37 +3245,37 @@ theorem family_return_pattern_mass (r:ℕ) (ks : List ℕ) :
       4*(ks.map fun k => 2*3^(k-1)).prod := by
   let m := τ r
   let l := true :: gapFlags ks
-  have hp : (4:ℕ)^l.length = 2^(2*l.length) := by rw [pow_mul (2:ℕ) 2 l.length]; rfl
+  have hp : (4:ℕ)^l.length=2^(2*l.length) := by rw [pow_mul (2:ℕ) 2 l.length]; rfl
   have h := return_pattern_mass r ks
-  change (∑ a ∈ range (4^l.length), flagValue l (δ^[m] (continuation m 4 a))) = _ at h
+  change (∑ a ∈ range (4^l.length),flagValue l (δ^[m] (continuation m 4 a)))=_ at h
   change (∑ a ∈ range (4^l.length), flagValue l
-    (boundaryWord (pack (proj (step3^[m] (familyState m a)))))) = _
+    (boundaryWord (pack (proj (step3^[m] (familyState m a))))))=_
   simp_rw [lift_boundary,family_word]
   rw [hp] at h ⊢
   exact (family_reindex m l.length (flagValue l) (flags_mod l)).trans h
 
-private theorem bitsUsed_add (m n v:ℕ) :
-    bitsUsed (m+n) v = bitsUsed m v+bitsUsed n (δ^[m] v) := by
+private lemma bitsUsed_add (m n v:ℕ) :
+    μ (m+n) v=μ m v+μ n (δ^[m] v) := by
   induction m generalizing v with
-  | zero => simp [bitsUsed]
+  | zero => simp [μ]
   | succ m ih =>
-    rw [Nat.succ_add, bitsUsed, bitsUsed, ih, iterate_succ_apply, Nat.add_assoc]
+    rw [Nat.succ_add,μ,μ,ih,iter_succ,add_assoc]
 
 theorem family_history_iff (m n a:ℕ) :
-    (∀ j ≤ m+n, (δ^[j] 4)%4 =
+    (∀ j≤m+n,(δ^[j] 4)%4 =
       (δ^[j] (boundaryWord (pack (proj (familyState m a)))))%4) ↔
-    2^(bitsUsed n (β m)) ∣ a := by
+    2^(μ n (β m)) ∣ a := by
   rw [family_word, digit_prefix_iff, ← low_bits_eq, continuation,
-    ← xor_assoc, S0018Aux.xor_self, zero_xor, bitsUsed_add, boundary_orbit,
-    show bitsUsed m 4+bitsUsed n (δ^[m] 4)+2 =
-      (bitsUsed m 4+2)+bitsUsed n (δ^[m] 4) by omega,
+    ← xor_assoc, xor_self₇, zero_xor, bitsUsed_add, boundary_orbit,
+    show μ m 4+μ n (δ^[m] 4)+2 =
+      (μ m 4+2)+μ n (δ^[m] 4) by omega,
     pow_add, Nat.mul_dvd_mul_iff_left (by positivity)]
   exact pow_two_dvd_map mixTail
     (fun a => by simp only [mixTail, adjacent_double, P_iter_double])
     (fun a => by simp only [mixTail, P_iter_parity, adjacent_parity]) _ _
 
-private theorem count_multiples (h s:ℕ) :
-    ((range (2^h*2^s)).filter (fun a => 2^h ∣ a)).card = 2^s := by
+private lemma count_multiples (h s:ℕ) :
+    ((range (2^h*2^s)).filter (fun a => 2^h ∣ a)).card=2^s := by
   have he : (range (2^h*2^s)).filter (fun a => 2^h ∣ a) =
       (range (2^s)).image (fun a => 2^h*a) := by
     ext a
@@ -3301,70 +3295,70 @@ theorem family_history_count (m n:ℕ) :
     2^(σ n (β m)) := by
   have hf : ((range (4^n)).filter (fun a => ∀ j : Fin (m+n+1), (δ^[j.val] 4)%4 =
       (δ^[j.val] (boundaryWord (pack (proj (familyState m a)))))%4)) =
-      (range (4^n)).filter (fun a => 2^(bitsUsed n (β m)) ∣ a) := by
+      (range (4^n)).filter (fun a => 2^(μ n (β m)) ∣ a) := by
     apply filter_congr
     intro a _
     rw [← family_history_iff]
     exact ⟨fun h j hj => h ⟨j,by omega⟩, fun h j => h j.val (by have := j.isLt; omega)⟩
   have h := shorts_cost n (β m)
-  have he : (4:ℕ)^n = 2^(bitsUsed n (β m))*2^(σ n (β m)) := by
-    rw [← pow_add, show bitsUsed n (β m)+σ n (β m) = 2*n by omega,
+  have he : (4:ℕ)^n=2^(μ n (β m))*2^(σ n (β m)) := by
+    rw [← pow_add,show μ n (β m)+σ n (β m)=2*n by omega,
       pow_mul]
     rfl
   rw [hf,he,count_multiples]
 
 /-- Each completed short adds four to the surplus. -/
-theorem prefix_surplus_ge_four_shorts (i j:ℕ) (hj : j < step3Steps (blockState i)) :
-    T₇ i+j+4*F i ≤ 2*O (T₇ i+j) := by
-  have hp := partial_surplus (blockState i).1 (blockState i).2 j hj
+theorem prefix_surplus_ge_four_shorts (i j:ℕ) (hj : j<step3Steps (B₇ i)) :
+    T₇ i+j+4*F i≤2*O (T₇ i+j) := by
+  have hp := partial_surplus (B₇ i).1 (B₇ i).2 j hj
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   rw [count_add,odd_identity,reaches_block]
-  change j ≤ 1+2*stateOffset (blockState i).1+2*oddCount CL7 (lift (blockState i)) j at hp
+  change j≤1+2*stateOffset (B₇ i).1+2*oddCount CL7 (lift (B₇ i)) j at hp
   omega
 
 /-- Two zero bits for n steps detect 2n initial zeros. -/
 theorem linear_zero_trace_iff (n w:ℕ) :
-    (∀ j < n, (Λ^[j] w)%4 = 0) ↔ 2^(2*n) ∣ w := by
+    (∀ j<n,(Λ^[j] w)%4=0) ↔ 2^(2*n) ∣ w := by
   induction n generalizing w with
   | zero => simp
   | succ n ih =>
-    have hs : (∀ j < n+1, (Λ^[j] w)%4=0) ↔
-        w%4=0 ∧ ∀ j < n, (Λ^[j] (Λ w))%4=0 := by
+    have hs : (∀ j<n+1,(Λ^[j] w)%4=0) ↔
+        w%4=0 ∧ ∀ j<n,(Λ^[j] (Λ w))%4=0 := by
       constructor
       · intro h
-        exact ⟨h 0 (by omega),fun j hj => iterate_succ_apply Λ j w ▸ h (j+1) (by omega)⟩
+        exact ⟨h 0 (by omega),fun j hj => iter_succ Λ j w ▸ h (j+1) (by omega)⟩
       · rintro ⟨h,k⟩ (_|j) hj
         · exact h
-        · rw [iterate_succ_apply]; exact k j (by omega)
+        · rw [iter_succ]; exact k j (by omega)
     rw [hs,ih,show 2*(n+1)=2+2*n by omega,pow_add]
     by_cases h : w%4=0
     · obtain ⟨a,rfl⟩ := Nat.dvd_of_mod_eq_zero h
       rw [linear_four, pow_two_dvd_map (P₇) (clMul_two_mul_right 7) P_parity,
-        show (2:ℕ)^2=4 by decide, Nat.mul_dvd_mul_iff_left (by decide : 0 < 4)]
+        show (2:ℕ)^2=4 by decide,Nat.mul_dvd_mul_iff_left (by decide : 0<4)]
       simp
     · exact iff_of_false (fun hh => h hh.1) (fun hh =>
         h (Nat.mod_eq_zero_of_dvd ((dvd_mul_right (2^2) _).trans hh)))
 
-private def fourQuiet (w:ℕ) : Prop := ∀ d < 4, (w >>> d)%4 ≠ 3
+private def fourQuiet (w:ℕ) : Prop := ∀ d<4, (w >>> d)%4≠3
 
-private theorem low_shift_five (w d:ℕ) (hd : d≤3) :
-    ((w%32) >>> d)%4 = (w >>> d)%4 := by
-  interval_cases d <;> simp [shiftRight_eq_div_pow] <;> omega
+private lemma low_shift_five (w d:ℕ) (hd : d≤3) :
+    ((w%32) >>> d)%4=(w >>> d)%4 := by
+  interval_cases d <;> simp [shr_div] <;> omega
 
-private theorem low_linear_five (w:ℕ) : Λ (w%32)%8 = Λ w%8 := by
-  have hs (d:ℕ) (hd : d≤2) : ((w%32) >>> d)%8 = (w >>> d)%8 := by
-    interval_cases d <;> simp [shiftRight_eq_div_pow] <;> omega
-  simp only [linear,jump,show (8:ℕ)=2^3 by decide,xor_mod_two_pow]
+private lemma low_linear_five (w:ℕ) : Λ (w%32)%8=Λ w%8 := by
+  have hs (d:ℕ) (hd : d≤2) : ((w%32) >>> d)%8=(w >>> d)%8 := by
+    interval_cases d <;> simp [shr_div] <;> omega
+  simp only [linear,jump,show (8:ℕ)=2^3 by decide,xor_mod]
   simp only [Nat.reducePow,Nat.reduceAdd]
   rw [hs 1 (by decide),hs 2 (by decide),show w%32%8=w%8 by omega]
 
 /-- Four quiet columns force alternation after entry. -/
-private theorem four_local (w:ℕ) (ha : fourQuiet w) (hb : fourQuiet (Λ w))
+private lemma four_local (w:ℕ) (ha : fourQuiet w) (hb : fourQuiet (Λ w))
     (entry : (w >>> 3)%2=1 ∨ w%8=2 ∨ w%8=5) : w%32=10 ∨ w%32=21 := by
   have hcert : ∀ a : Fin 32,
-      (∀ d : Fin 4, (a.val >>> d.val)%4 ≠ 3) →
-      (∀ d : Fin 2, (Λ a.val >>> d.val)%4 ≠ 3) →
+      (∀ d : Fin 4, (a.val >>> d.val)%4≠3) →
+      (∀ d : Fin 2, (Λ a.val >>> d.val)%4≠3) →
       ((a.val >>> 3)%2=1 ∨ a.val%8=2 ∨ a.val%8=5) → a.val=10 ∨ a.val=21 := by
     decide +kernel
   apply hcert ⟨w%32,mod_lt _ (by decide)⟩
@@ -3373,46 +3367,46 @@ private theorem four_local (w:ℕ) (ha : fourQuiet w) (hb : fourQuiet (Λ w))
     have he := low_linear_five w
     have h := hb d.val (by have := d.isLt; omega)
     have hd : d.val=0 ∨ d.val=1 := by have := d.isLt; omega
-    rcases hd with hd|hd <;> simp only [hd,shiftRight_eq_div_pow,Nat.reducePow] at*<;> omega
+    rcases hd with hd|hd <;> simp only [hd,shr_div,Nat.reducePow] at*<;> omega
   · dsimp only
-    simp only [shiftRight_eq_div_pow,Nat.reducePow] at entry ⊢
+    simp only [shr_div,Nat.reducePow] at entry ⊢
     omega
 
-private theorem period_bound (r j e:ℕ) (hw : r+j+2 ≤ 2^e) :
-    τ (r+j) ≤ τ r+j*2^e := by
+private lemma period_bound (r j e:ℕ) (hw : r+j+2≤2^e) :
+    τ (r+j)≤τ r+j*2^e := by
   induction j with
   | zero => simp
   | succ j ih =>
     have ha := ((deep_mark_iff (r+j) _).mp rfl).1
-    have hb : 2*(hitWord (r+j)).val+1 < 2^((r+j+2)+1) := by
+    have hb : 2*(H₇ (r+j)).val+1<2^((r+j+2)+1) := by
       rw [pow_succ']; omega
-    have hg := gap_le_period (hitWord (r+j)) e
-      (hb.trans_le (pow2_mono (by omega : r+j+2+1 ≤ 2^e)))
+    have hg := gap_le_period (H₇ (r+j)) e
+      (hb.trans_le (pow2_mono (by omega : r+j+2+1≤2^e)))
     have hi := ih (by omega)
     rw [Nat.add_succ,hitTime,Nat.succ_mul]; omega
 
-private theorem project_hit (k d:ℕ) :
-    (hitWord (k+1+d)).val >>> d =
-    Λ^[τ (k+1+d)-τ k] (2*(hitWord k).val+1) := by
+private lemma project_hit (k d:ℕ) :
+    (H₇ (k+1+d)).val >>> d =
+    Λ^[τ (k+1+d)-τ k] (2*(H₇ k).val+1) := by
   let n := k+1+d
-  have hm : τ (k+1) ≤ τ n := hitTime_strict.monotone (by dsimp only [n]; omega)
+  have hm : τ (k+1)≤τ n := hitTime_strict.monotone (by dsimp only [n]; omega)
   have ht := prefix_transport (τ (k+1)) (τ n-τ (k+1))
   rw [show τ (k+1)+(τ n-τ (k+1))=τ n by omega,
     (hit_exact n).1,(hit_exact n).2,(hit_exact (k+1)).1,(hit_exact (k+1)).2,
     show n-(k+1)=d by dsimp only [n]; omega] at ht
-  change (hitWord n).val >>> d =
-    Λ^[τ n-τ (k+1)] (Λ^[markGap (hitWord k)] (2*(hitWord k).val+1)) at ht
-  rw [← iterate_add_apply] at ht
-  have hs : τ (k+1)=τ k+markGap (hitWord k) := rfl
-  rwa [show τ n-τ (k+1)+markGap (hitWord k)=τ n-τ k by omega] at ht
+  change (H₇ n).val >>> d =
+    Λ^[τ n-τ (k+1)] (Λ^[markGap (H₇ k)] (2*(H₇ k).val+1)) at ht
+  rw [← iter_add] at ht
+  have hs : τ (k+1)=τ k+markGap (H₇ k) := rfl
+  rwa [show τ n-τ (k+1)+markGap (H₇ k)=τ n-τ k by omega] at ht
 
-private theorem period_mul_add {v e:ℕ} (hw : v<2^(2^e)) (k m:ℕ) :
-    Λ^[k*2^e+m] v = Λ^[m] v := by
+private lemma period_mul_add {v e:ℕ} (hw : v<2^(2^e)) (k m:ℕ) :
+    Λ^[k*2^e+m] v=Λ^[m] v := by
   have hh (a:ℕ) : Λ^[a*2^e] v=v := by
     induction a with
     | zero => simp
-    | succ a ih => rw [Nat.succ_mul,iterate_add_apply,linear_period hw,ih]
-  rw [Nat.add_comm,iterate_add_apply,hh]
+    | succ a ih => rw [Nat.succ_mul,iter_add,linear_period hw,ih]
+  rw [add_comm,iter_add,hh]
 
 def parityWeight : List Bool → ℕ
   | [] => 0
@@ -3428,7 +3422,7 @@ def rawWord : ℕ → ℕ → List Bool
   | 0, _ => []
   | n+1, v => decide (v%2=1) :: rawWord n (CL7 v)
 
-private theorem rawWord_length (n v:ℕ) : (rawWord n v).length=n := by
+private lemma rawWord_length (n v:ℕ) : (rawWord n v).length=n := by
   induction n generalizing v with
   | zero => rfl
   | succ n ih => simp [rawWord,ih]
@@ -3439,39 +3433,39 @@ theorem rawWord_weight (n v:ℕ) : parityWeight (rawWord n v)=oddCount CL7 v n :
   | succ n ih =>
     rw [rawWord,parityWeight,ih,show n+1=1+n by omega,count_add]
     have hp := mod_two_eq_zero_or_one v
-    rcases hp with hp|hp <;> simp [hp,oddCount,Nat.add_comm]
+    rcases hp with hp|hp <;> simp [hp,oddCount,add_comm]
 
 private def parityStep (b : Bool) (v:ℕ) := if b then P₇ v ^^^ 1 else v
 
-private theorem step_even_iff (b : Bool) (v:ℕ) :
+private lemma step_even_iff (b : Bool) (v:ℕ) :
     2 ∣ parityStep b v ↔ b=decide (v%2=1) := by
-  rw [dvd_iff_mod_eq_zero]
+  rw [dvd_mod]
   have hp := mod_two_eq_zero_or_one v
   cases b <;> rcases hp with h|h <;> simp [parityStep,mod_two_xor,P_parity,h]
 
-private theorem step_halve (v:ℕ) :
-    parityStep (decide (v%2=1)) v/2 = CL7 v := by
+private lemma step_halve (v:ℕ) :
+    parityStep (decide (v%2=1)) v/2=CL7 v := by
   rcases mod_two_eq_zero_or_one v with h|h <;> simp [parityStep,CL7,h,clMul_seven]
 
-private theorem taps_cons (b : Bool) (l : List Bool) (v:ℕ) :
+private lemma taps_cons (b : Bool) (l : List Bool) (v:ℕ) :
     (P₇)^[parityWeight (b::l)] v ^^^ parityTaps (b::l) =
     (P₇)^[parityWeight l] (parityStep b v) ^^^ (2*parityTaps l) := by
   cases b
   · rfl
-  · simp only [parityWeight,Bool.toNat_true,iterate_succ_apply,
+  · simp only [parityWeight,Bool.toNat_true,iter_succ,
       parityTaps,parityStep,↓reduceIte,P_iter_xor,xor_assoc]
 
-private theorem taps_parity (b : Bool) (l : List Bool) (v:ℕ) :
+private lemma taps_parity (b : Bool) (l : List Bool) (v:ℕ) :
     2 ∣ ((P₇)^[parityWeight (b::l)] v ^^^ parityTaps (b::l)) ↔ b=decide (v%2=1) := by
-  rw [taps_cons,← step_even_iff,dvd_iff_mod_eq_zero,dvd_iff_mod_eq_zero,
+  rw [taps_cons,← step_even_iff,dvd_mod,dvd_mod,
     mod_two_xor,P_iter_parity]
   have := mod_two_eq_zero_or_one (parityStep b v)
   rcases this with h|h <;> simp [h]
 
 /-- Test the parity history modulo x^length. -/
 theorem parity_certificate_iff (l : List Bool) (v:ℕ) :
-    l = rawWord l.length v ↔
-    (P₇)^[parityWeight l] v%2^l.length = parityTaps l%2^l.length := by
+    l=rawWord l.length v ↔
+    (P₇)^[parityWeight l] v%2^l.length=parityTaps l%2^l.length := by
   rw [← low_bits_eq]
   induction l generalizing v with
   | nil => simp [rawWord]
@@ -3486,8 +3480,8 @@ theorem parity_certificate_iff (l : List Bool) (v:ℕ) :
     · refine iff_of_false (fun h => hb h.1) (fun h => hb ((taps_parity b l v).mp ?_))
       exact (dvd_mul_right 2 _).trans h
 
-private theorem parityWeight_append (a b : List Bool) :
-    parityWeight (a++b) = parityWeight a+parityWeight b := by
+private lemma parityWeight_append (a b : List Bool) :
+    parityWeight (a++b)=parityWeight a+parityWeight b := by
   induction a with
   | nil => simp [parityWeight]
   | cons c a ih => simp only [List.cons_append,parityWeight,ih]; omega
@@ -3500,20 +3494,20 @@ theorem parityTaps_append (a b : List Bool) :
     have hz : ∀ j, (P₇)^[j] 0=0 := by
       intro j; induction j with
       | zero => rfl
-      | succ j ih => rw [iterate_succ_apply',ih,clMul_zero_right]
+      | succ j ih => rw [iter_succ',ih,clMul_zero_right]
     simp [parityTaps,hz]
   | cons c a ih =>
     cases c
     · simp only [List.cons_append,parityTaps,ih,List.length_cons,pow_succ',
-        P_iter_double,two_mul_xor,Nat.mul_assoc]
+        P_iter_double,two_mul_xor,mul_assoc]
     · simp only [List.cons_append,parityTaps,ih,List.length_cons,pow_succ',
-        P_iter_xor,P_iter_double,two_mul_xor,Nat.mul_assoc,xor_assoc]
-      rw [parityWeight_append,Nat.add_comm (parityWeight a),iterate_add_apply]
+        P_iter_xor,P_iter_double,two_mul_xor,mul_assoc,xor_assoc]
+      rw [parityWeight_append,add_comm (parityWeight a),iter_add]
 
 theorem density_iff_no_bad_certificate :
-    Collatz.S.S0102 ↔ ∃ K : ℕ, ∀ l : List Bool, K ≤ l.length →
-      20*parityWeight l < 11*l.length →
-      (P₇)^[parityWeight l] 71%2^l.length ≠ parityTaps l%2^l.length := by
+    S0102 ↔ ∃ K : ℕ, ∀ l : List Bool, K≤l.length →
+      20*parityWeight l<11*l.length →
+      (P₇)^[parityWeight l] 71%2^l.length≠parityTaps l%2^l.length := by
   constructor
   · rintro ⟨K,hK⟩
     refine ⟨K,fun l hlen hbad heq => ?_⟩
@@ -3528,30 +3522,30 @@ theorem density_iff_no_bad_certificate :
     apply hK l (by omega) (by rw [hl]; exact (rawWord_weight k 71) ▸ h)
     apply (parity_certificate_iff l 71).mp; rw [hl]
 
-private theorem upper_phase (s : State) (a j:ℕ) (hj : j < step3Steps (s,a)) :
-    2*stateOffset s+2*oddCount CL7 (lift (s,a)) j ≤ j+4 := by
+private lemma upper_phase (s : State) (a j:ℕ) (hj : j<step3Steps (s,a)) :
+    2*stateOffset s+2*oddCount CL7 (lift (s,a)) j≤j+4 := by
   have hj8 : j<8 := by have := step_length (s,a); omega
   rw [lift_local_count s a j hj8.le]
   let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
-  have hl : step3Steps (s,a) = step3Steps (s,d.val) := by
+  have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
     dsimp only [d]; cases s <;> simp [step3Steps,Nat.mod_mod_of_dvd]
-  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val < step3Steps (u,b.val) →
-      2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val ≤ t.val+4 := by
+  have hc (u : State) (b : Fin 4) : ∀ t : Fin 8, t.val<step3Steps (u,b.val) →
+      2*stateOffset u+2*oddCount CL7 (lift (u,b.val)) t.val≤t.val+4 := by
     cases u <;> revert b <;> decide +kernel
   exact hc s d ⟨j,hj8⟩ (hl ▸ hj)
 
-private theorem surplus_at_block (i k:ℕ) (hi : T₇ i ≤ k) (hj : k<T₇ (i+1)) :
-    k+4*F i ≤ 2*O k ∧
-    2*O k ≤ k+4*F i+5 := by
+private lemma surplus_at_block (i k:ℕ) (hi : T₇ i≤k) (hj : k<T₇ (i+1)) :
+    k+4*F i≤2*O k ∧
+    2*O k≤k+4*F i+5 := by
   rw [blockTime] at hj
   let j := k-T₇ i
-  have hstep : j<step3Steps (blockState i) := by dsimp [j]; omega
+  have hstep : j<step3Steps (B₇ i) := by dsimp [j]; omega
   have htime : T₇ i+j=k := by dsimp [j]; omega
   have hl := prefix_surplus_ge_four_shorts i j hstep
   rw [htime] at hl
   refine ⟨hl,?_⟩
-  have hp := upper_phase (blockState i).1 (blockState i).2 j hstep
-  change 2*stateOffset (blockState i).1+2*oddCount CL7 (lift (blockState i)) j ≤ j+4 at hp
+  have hp := upper_phase (B₇ i).1 (B₇ i).2 j hstep
+  change 2*stateOffset (B₇ i).1+2*oddCount CL7 (lift (B₇ i)) j≤j+4 at hp
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
   rw [← htime,count_add,odd_identity,reaches_block]
@@ -3559,12 +3553,12 @@ private theorem surplus_at_block (i k:ℕ) (hi : T₇ i ≤ k) (hj : k<T₇ (i+1
 
 /-- The odd surplus drops by at most five after time three. -/
 theorem raw_surplus_drawdown {j k:ℕ} (hj : 3≤j) (hjk : j≤k) :
-    2*O j+k ≤ 2*O k+j+5 := by
+    2*O j+k≤2*O k+j+5 := by
   obtain ⟨a,ha,hb⟩ := locate_block hj
   obtain ⟨b,hc,hd⟩ := locate_block (hj.trans hjk)
-  have hle : a ≤ b := by
+  have hle : a≤b := by
     by_contra! h
-    have : T₇ (b+1) ≤ T₇ a := blockTime_mono (Nat.succ_le_of_lt h)
+    have : T₇ (b+1)≤T₇ a := blockTime_mono (Nat.succ_le_of_lt h)
     omega
   have := (surplus_at_block a j ha hb).2
   have := (surplus_at_block b k hc hd).1
@@ -3573,72 +3567,72 @@ theorem raw_surplus_drawdown {j k:ℕ} (hj : 3≤j) (hjk : j≤k) :
 
 /-- The bound five is attained between prefix lengths 21 and 30. -/
 theorem raw_surplus_drawdown_sharp :
-    2*O 21+30 = 2*O 30+21+5 := by decide +kernel
+    2*O 21+30=2*O 30+21+5 := by decide +kernel
 
-private theorem cover_by_certificate {l : List Bool} {m k:ℕ}
-    (hm : parityWeight l=m) (hshort : 11*l.length+55 ≤ 19*m)
-    (hcert : (P₇)^[m] 71%2^l.length = parityTaps l%2^l.length)
-    (hl : m ≤ O k) (hh : 2*O k ≤ 3*m) :
-    11*k ≤ 20*O k := by
+private lemma cover_by_certificate {l : List Bool} {m k:ℕ}
+    (hm : parityWeight l=m) (hshort : 11*l.length+55≤19*m)
+    (hcert : (P₇)^[m] 71%2^l.length=parityTaps l%2^l.length)
+    (hl : m≤O k) (hh : 2*O k≤3*m) :
+    11*k≤20*O k := by
   have heq := (parity_certificate_iff l 71).mpr (hm ▸ hcert)
   have ho := congrArg parityWeight heq
   rw [rawWord_weight,hm] at ho
-  by_cases h : k ≤ l.length
+  by_cases h : k≤l.length
   · omega
-  have hinit : 3 ≤ l.length := by
-    have hb (j:ℕ) : O j ≤ j := by
+  have hinit : 3≤l.length := by
+    have hb (j:ℕ) : O j≤j := by
       induction j with
       | zero => rfl
       | succ j ih => rw [oddCount]; have := mod_lt (CL7^[j] 71) (by decide : 0<2); omega
     have := hb l.length; omega
-  have := raw_surplus_drawdown hinit (by omega : l.length ≤ k)
+  have := raw_surplus_drawdown hinit (by omega : l.length≤k)
   omega
 
 private def seedTaps (v:ℕ) := v ^^^ (2^1*v) ^^^ (2^2*v) ^^^ (2^6*v)
 
-private theorem seedTaps_iter (m:ℕ) :
-    (P₇)^[m] 71 = seedTaps ((P₇)^[m] 1) := by
+private lemma seedTaps_iter (m:ℕ) :
+    (P₇)^[m] 71=seedTaps ((P₇)^[m] 1) := by
   conv_lhs => rw [show (71:ℕ)=seedTaps 1 by decide]
   simp only [seedTaps,P_iter_xor,P_iter_shift]
 
-private theorem seedTaps_xor (u v:ℕ) :
-    seedTaps (u ^^^ v) = seedTaps u ^^^ seedTaps v := by
+private lemma seedTaps_xor (u v:ℕ) :
+    seedTaps (u ^^^ v)=seedTaps u ^^^ seedTaps v := by
   simp only [seedTaps,pow_mul_xor]
   ac_rfl
 
-private theorem seedTaps_shift (t:ℕ) : seedTaps (2^t) = 2^t*71 := by
+private lemma seedTaps_shift (t:ℕ) : seedTaps (2^t)=2^t*71 := by
   conv_rhs => rw [show (71:ℕ)=seedTaps 1 by decide]
-  simp only [seedTaps,pow_mul_xor,Nat.mul_one]
+  simp only [seedTaps,pow_mul_xor,mul_one]
   ac_rfl
 
-private theorem discard_high {h s a b:ℕ} (hs : h ≤ s) :
-    (a ^^^ (2^s*b))%2^h = a%2^h := by
-  rw [xor_mod_two_pow, Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 hs).trans
+private lemma discard_high {h s a b:ℕ} (hs : h≤s) :
+    (a ^^^ (2^s*b))%2^h=a%2^h := by
+  rw [xor_mod,Nat.mod_eq_zero_of_dvd ((pow_dvd 2 hs).trans
     (dvd_mul_right ..)),xor_zero]
 
 theorem density_of_sparse_parity_certificates
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      (∃ l : List Bool, parityWeight l=2*q ∧ 11*l.length+55 ≤ 19*(2*q) ∧
-        parityTaps l%2^l.length = (71 ^^^ (2^(2*q)*71))%2^l.length) ∧
-      (∃ l : List Bool, parityWeight l=3*q ∧ 11*l.length+55 ≤ 19*(3*q) ∧
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      (∃ l : List Bool, parityWeight l=2*q ∧ 11*l.length+55≤19*(2*q) ∧
+        parityTaps l%2^l.length=(71 ^^^ (2^(2*q)*71))%2^l.length) ∧
+      (∃ l : List Bool, parityWeight l=3*q ∧ 11*l.length+55≤19*(3*q) ∧
         parityTaps l%2^l.length =
           (71 ^^^ (2^q*71) ^^^ (2^(3*q)*71) ^^^ (2^(5*q)*71))%2^l.length)) :
-    Collatz.S.S0102 := by
+    S0102 := by
   obtain ⟨E,hE⟩ := h
   refine ⟨4*2^E+3,fun k hk => ?_⟩
   let m := O k
   obtain ⟨i,hi,hj⟩ := locate_block (by omega : 3≤k)
   have hl := (surplus_at_block i k hi hj).1
-  change k+4*F i ≤ 2*m at hl
+  change k+4*F i≤2*m at hl
   let e := log 2 m-1
   let q := (2:ℕ)^e
-  have hm : 2^(E+1) ≤ m := by rw [pow_succ']; omega
-  have hlog := (le_log_iff_pow_le (by decide : 1<2) (by omega : m ≠ 0)).mpr hm
-  have he : E ≤ e := by dsimp [e]; omega
+  have hm : 2^(E+1)≤m := by rw [pow_succ']; omega
+  have hlog := (le_log_iff_pow_le (by decide : 1<2) (by omega : m≠0)).mpr hm
+  have he : E≤e := by dsimp [e]; omega
   have eqlog : log 2 m=e+1 := by dsimp [e]; omega
   have hp : 2^(e+1)=2*q := pow_succ' 2 e
   have hlow := pow_log_le_self 2 (by omega : m≠0)
-  have hhigh := lt_pow_succ_log_self (by decide : 1<2) m
+  have hhigh := lt_pow_log (by decide : 1<2) m
   rw [eqlog,hp] at hlow
   rw [eqlog,pow_succ' 2 (e+1),hp] at hhigh
   obtain ⟨hw₂,hw₃⟩ := hE e he
@@ -3662,12 +3656,12 @@ def lowIndex (v:ℕ) : ℕ :=
 termination_by v
 decreasing_by apply Nat.div_lt_self <;> omega
 
-private theorem lowIndex_shift (s v:ℕ) (hv : v ≠ 0) :
+private lemma lowIndex_shift (s v:ℕ) (hv : v≠0) :
     lowIndex (2^s*v)=s+lowIndex v := by
   induction s with
   | zero => simp
   | succ s ih =>
-    rw [pow_succ',Nat.mul_assoc,lowIndex,
+    rw [pow_succ',mul_assoc,lowIndex,
       dite_eq_right (show ¬(2*(2^s*v)=0 ∨ 2*(2^s*v)%2=1) by
         have : 0<2^s*v := Nat.mul_pos (by positivity) (Nat.pos_of_ne_zero hv); omega),
       show 2*(2^s*v)/2=2^s*v by omega,ih]
@@ -3675,19 +3669,19 @@ private theorem lowIndex_shift (s v:ℕ) (hv : v ≠ 0) :
 
 def cancelLowest (v:ℕ) := P₇ v ^^^ 2^(lowIndex v)
 
-private theorem nonzero_raw (k:ℕ) : CL7^[k] 71 ≠ 0 := by
+private lemma nonzero_raw (k:ℕ) : CL7^[k] 71≠0 := by
   induction k with
   | zero => decide
   | succ k ih =>
-    rw [iterate_succ_apply']
+    rw [iter_succ']
     let v := CL7^[k] 71
-    change CL7 v ≠ 0
-    change v ≠ 0 at ih
+    change CL7 v≠0
+    change v≠0 at ih
     unfold CL7
     split <;> rename_i h
     · omega
     · rw [← clMul_seven]
-      have hn : P₇ v ^^^ 1 ≠ 0 := by
+      have hn : P₇ v ^^^ 1≠0 := by
         intro hz
         have hm := modP_clMul_seven v
         rw [xor_eq_zero_iff.mp hz] at hm
@@ -3698,26 +3692,26 @@ private theorem nonzero_raw (k:ℕ) : CL7^[k] 71 ≠ 0 := by
 
 /-- Even steps leave the residual polynomial unchanged. -/
 theorem cancellation_orbit (k:ℕ) :
-    cancelLowest^[O k] 71 = 2^k*CL7^[k] 71 := by
+    cancelLowest^[O k] 71=2^k*CL7^[k] 71 := by
   induction k with
   | zero => rfl
   | succ k ih =>
     let v := CL7^[k] 71
     have hv := nonzero_raw k
     change cancelLowest^[O k] 71=2^k*v at ih
-    rw [oddCount,iterate_succ_apply' CL7,pow_succ]
-    change cancelLowest^[O k+v%2] 71 = 2^k*2*CL7 v
+    rw [oddCount,iter_succ' CL7,pow_succ]
+    change cancelLowest^[O k+v%2] 71=2^k*2*CL7 v
     rcases mod_two_eq_zero_or_one v with he|ho
-    · rw [he,Nat.add_zero,ih,CL7,ite_eq_left he,Nat.mul_assoc,
+    · rw [he,add_zero,ih,CL7,ite_eq_left he,mul_assoc,
         show 2*(v/2)=v by omega]
     · have hlo : lowIndex v=0 := by rw [lowIndex,dite_eq_left (Or.inr ho)]
       have hp : (P₇ v ^^^ 1)%2=0 := by rw [mod_two_xor,P_parity,ho]; decide
-      rw [ho,iterate_succ_apply',ih,cancelLowest,clMul_pow_two,
-        lowIndex_shift k v hv,hlo,Nat.add_zero,CL7,ite_eq_right (by omega),← clMul_seven,Nat.mul_assoc,
-        show 2*((P₇ v ^^^ 1)/2)=P₇ v ^^^ 1 by omega,pow_mul_xor,Nat.mul_one]
+      rw [ho,iter_succ',ih,cancelLowest,clMul_pow_two,
+        lowIndex_shift k v hv,hlo,add_zero,CL7,ite_eq_right (by omega),← clMul_seven,mul_assoc,
+        show 2*((P₇ v ^^^ 1)/2)=P₇ v ^^^ 1 by omega,pow_mul_xor,mul_one]
 
-private theorem odd_rank_exists (m:ℕ) :
-    ∃ k ≥ m, O k=m ∧ (CL7^[k] 71)%2=1 := by
+private lemma odd_rank_exists (m:ℕ) :
+    ∃ k≥m,O k=m ∧ (CL7^[k] 71)%2=1 := by
   let n := 2*m+4
   obtain ⟨i,hi,hj⟩ := locate_block (show 3≤n by dsimp [n]; omega)
   have hb := (surplus_at_block i n hi hj).1
@@ -3750,11 +3744,11 @@ theorem lowest_is_odd_time (m:ℕ) :
   rw [ho] at h
   have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hb)]
   dsimp only
-  rw [h,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+  rw [h,lowIndex_shift k _ (nonzero_raw k),hz,add_zero]
   exact ⟨hk,ho,hb⟩
 
 theorem density_iff_lowest_bit :
-    Collatz.S.S0102 ↔ ∃ M : ℕ, ∀ m ≥ M, 11*lowIndex (cancelLowest^[m] 71) ≤ 20*m := by
+    S0102 ↔ ∃ M : ℕ,∀ m≥M,11*lowIndex (cancelLowest^[m] 71)≤20*m := by
   constructor
   · rintro ⟨K,hK⟩
     refine ⟨K,fun m hm => ?_⟩
@@ -3769,16 +3763,16 @@ theorem density_iff_lowest_bit :
     omega
 
 theorem density_of_sparse_low_bits
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      11*lowIndex (cancelLowest^[2*q] 71)+55 ≤ 19*(2*q) ∧
-      11*lowIndex (cancelLowest^[3*q] 71)+55 ≤ 19*(3*q)) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      11*lowIndex (cancelLowest^[2*q] 71)+55≤19*(2*q) ∧
+      11*lowIndex (cancelLowest^[3*q] 71)+55≤19*(3*q)) : S0102 := by
   obtain ⟨E,hE⟩ := h
   apply density_of_sparse_parity_certificates
   refine ⟨E,fun e he => ?_⟩
   let q := (2:ℕ)^e
-  have make (m:ℕ) (ht : 11*lowIndex (cancelLowest^[m] 71)+55 ≤ 19*m) :
-      ∃ l : List Bool, parityWeight l=m ∧ 11*l.length+55 ≤ 19*m ∧
-      parityTaps l%2^l.length = (P₇)^[m] 71%2^l.length := by
+  have make (m:ℕ) (ht : 11*lowIndex (cancelLowest^[m] 71)+55≤19*m) :
+      ∃ l : List Bool, parityWeight l=m ∧ 11*l.length+55≤19*m ∧
+      parityTaps l%2^l.length=(P₇)^[m] 71%2^l.length := by
     let k := lowIndex (cancelLowest^[m] 71)
     let l := rawWord k 71
     have hl : l.length=k := rawWord_length k 71
@@ -3791,7 +3785,7 @@ theorem density_of_sparse_low_bits
   · obtain ⟨l,hm,hl,hmask⟩ := make (2*q) h₂
     refine ⟨l,hm,hl,?_⟩
     have hp : 2^(e+1)=2*q := pow_succ' 2 e
-    rw [← hp,P_iter_pow_two,hp,discard_high (by omega : l.length ≤ 2*(2*q))] at hmask
+    rw [← hp,P_iter_pow_two,hp,discard_high (by omega : l.length≤2*(2*q))] at hmask
     exact hmask
   · obtain ⟨l,hm,hl,hmask⟩ := make (3*q) h₃
     refine ⟨l,hm,hl,?_⟩
@@ -3799,35 +3793,35 @@ theorem density_of_sparse_low_bits
     simp only [seedTaps_xor,seedTaps_shift,show seedTaps 1=71 by decide] at hmask
     rwa [discard_high (by omega : l.length≤6*q)] at hmask
 
-private theorem raw_count_interval {a b:ℕ} (hab : a≤b) :
-    O a ≤ O b ∧
-    O b+a ≤ O a+b := by
+private lemma raw_count_interval {a b:ℕ} (hab : a≤b) :
+    O a≤O b ∧
+    O b+a≤O a+b := by
   obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
   induction d with
   | zero => simp
   | succ d ih =>
-    rw [← Nat.add_assoc,oddCount]
+    rw [← add_assoc,oddCount]
     have := mod_lt (CL7^[a+d] 71) (by decide : 0<2)
     omega
 
 /-- One checkpoint per doubling controls drawdown. -/
 theorem density_of_dyadic_prefixes
-    (h : ∃ E : ℕ, ∀ e ≥ E, ∃ j : ℕ, O j=2^e ∧
-      13*j+65 ≤ 22*2^e) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, ∃ j : ℕ, O j=2^e ∧
+      13*j+65≤22*2^e) : S0102 := by
   obtain ⟨E,hE⟩ := h
   refine ⟨2*2^E+3,fun k hk => ?_⟩
   let m := O k
   obtain ⟨i,hi,hj⟩ := locate_block (show 3≤k by omega)
   have hl := (surplus_at_block i k hi hj).1
-  change k+4*F i ≤ 2*m at hl
-  have hm : 2^E ≤ m := by omega
-  have hm0 : m ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le (by positivity : 0<(2:ℕ)^E) hm)
+  change k+4*F i≤2*m at hl
+  have hm : 2^E≤m := by omega
+  have hm0 : m≠0 := Nat.ne_of_gt (lt_of_lt_of_le (by positivity : 0<(2:ℕ)^E) hm)
   let e := log 2 m
   let q := (2:ℕ)^e
   have he : E≤e := (le_log_iff_pow_le (by decide : 1<2) hm0).mpr hm
   have hlo : q≤m := pow_log_le_self 2 hm0
-  have hp : 2^(e+1) = 2*q := pow_succ' 2 e
-  have hhi : m<2*q := hp ▸ lt_pow_succ_log_self (by decide : 1<2) m
+  have hp : 2^(e+1)=2*q := pow_succ' 2 e
+  have hhi : m<2*q := hp ▸ lt_pow_log (by decide : 1<2) m
   obtain ⟨a,ha,hfast⟩ := hE e he
   obtain ⟨b,hb,hnext⟩ := hE (e+1) (by omega)
   change O a=q at ha
@@ -3836,24 +3830,24 @@ theorem density_of_dyadic_prefixes
   have hkb : k≤b := by
     by_contra! hlt
     have hh := (raw_count_interval hlt.le).1
-    change O b ≤ m at hh
+    change O b≤m at hh
     omega
   have hr := (raw_count_interval hkb).2
-  change O b+k ≤ m+b at hr
-  change 11*k ≤ 20*m
+  change O b+k≤m+b at hr
+  change 11*k≤20*m
   by_cases hak : a≤k
   · have hh := (raw_count_interval (Nat.zero_le a)).2
-    change O a+0 ≤ 0+a at hh
+    change O a+0≤0+a at hh
     have hd := raw_surplus_drawdown (by omega : 3≤a) hak
-    change 2*O a+k ≤ 2*m+a+5 at hd
+    change 2*O a+k≤2*m+a+5 at hd
     by_cases hcut : 13*m≤22*q <;> omega
   · omega
 
 /-- Only 71 and its q-bit shift contribute at odd rank q. -/
 theorem density_of_dyadic_certificates
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      ∃ l : List Bool, parityWeight l=q ∧ 13*l.length+65 ≤ 22*q ∧
-      parityTaps l%2^l.length = (71 ^^^ (2^q*71))%2^l.length) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      ∃ l : List Bool, parityWeight l=q ∧ 13*l.length+65≤22*q ∧
+      parityTaps l%2^l.length=(71 ^^^ (2^q*71))%2^l.length) : S0102 := by
   obtain ⟨E,hE⟩ := h
   apply density_of_dyadic_prefixes
   refine ⟨E,fun e he => ?_⟩
@@ -3864,96 +3858,38 @@ theorem density_of_dyadic_certificates
   exact ⟨l.length, (rawWord_weight l.length 71).symm.trans ((congrArg parityWeight hc).symm.trans hw), hs⟩
 
 theorem density_of_dyadic_low_bits
-    (h : ∃ E : ℕ, ∀ e ≥ E, let q := (2:ℕ)^e
-      13*lowIndex (cancelLowest^[q] 71)+65 ≤ 22*q) : Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, let q := (2:ℕ)^e
+      13*lowIndex (cancelLowest^[q] 71)+65≤22*q) : S0102 := by
   obtain ⟨E,hE⟩ := h
   exact density_of_dyadic_prefixes ⟨E,fun e he =>
     ⟨_,(lowest_is_odd_time (2^e)).2.1,hE e he⟩⟩
 
 theorem low_bit_block_time (n:ℕ) :
-    lowIndex (cancelLowest^[4*n] 71)+4*F n ≤ 8*n+1 := by
+    lowIndex (cancelLowest^[4*n] 71)+4*F n≤8*n+1 := by
   let t := lowIndex (cancelLowest^[4*n] 71)
   have ho : O t=4*n := (lowest_is_odd_time (4*n)).2.1
   have hb := odd_identity n
-  have hle : t ≤ T₇ n := by
+  have hle : t≤T₇ n := by
     by_contra! h
     have := (raw_count_interval h.le).1
     omega
   have hr := (raw_count_interval hle).2
   have ht := time_identity n
   rw [← fastCount_eq_shortCount] at ht
-  change t+4*F n ≤ 8*n+1
+  change t+4*F n≤8*n+1
   omega
 
-theorem low_bit_from_short_count (n:ℕ) (hf : 4*n+20 ≤ 13*F n) :
-    13*lowIndex (cancelLowest^[4*n] 71)+65 ≤ 22*(4*n) := by
+theorem low_bit_from_short_count (n:ℕ) (hf : 4*n+20≤13*F n) :
+    13*lowIndex (cancelLowest^[4*n] 71)+65≤22*(4*n) := by
   have := low_bit_block_time n
   omega
 
-theorem initial_dyadic_low_bits (e:ℕ) (hl : 7≤e) (hu : e≤15) :
-    13*lowIndex (cancelLowest^[2^e] 71)+65 ≤ 22*2^e := by
-  let n := (2:ℕ)^(e-2)
-  have hq : (2:ℕ)^e=4*n := by
-    dsimp only [n]
-    conv_lhs => rw [show e=2+(e-2) by omega,pow_add]
-    rfl
-  have hf := initial_checkpoints (e-2) (by omega) (by omega)
-  change 4*n+25 ≤ 13*F n at hf
-  rw [hq]
-  exact low_bit_from_short_count n (by omega)
-
-def dyadicOddTime (e:ℕ) := lowIndex (cancelLowest^[2^e] 71)
-
-/-- Three doublings per group with allowance 512 times 4^b. -/
-theorem density_of_dyadic_drift
-    (h : ∀ b r : ℕ, r<3 → let e := 15+3*b+r
-      dyadicOddTime (e+1) ≤ 2*dyadicOddTime e+512*4^b) : Collatz.S.S0102 := by
-  have reserve (b:ℕ) : let e := 15+3*b
-      13*dyadicOddTime e+23*(512*4^b)+65 ≤ 22*2^e := by
-    induction b with
-    | zero =>
-      have ht := low_bit_block_time 8192
-      simp only [fast_count_8192] at ht
-      have arithmetic (z:ℕ) (hz : z+4*2749 ≤ 8*8192+1) :
-          13*z+23*512+65 ≤ 22*(4*8192) := by omega
-      dsimp only
-      simp only [Nat.mul_zero,Nat.add_zero,pow_zero,Nat.mul_one,dyadicOddTime,
-        show (2:ℕ)^15=4*8192 by decide]
-      exact arithmetic _ ht
-    | succ b ih =>
-      let e := 15+3*b
-      have h₀ := h b 0 (by decide)
-      have h₁ := h b 1 (by decide)
-      have h₂ := h b 2 (by decide)
-      change dyadicOddTime (e+1) ≤ 2*dyadicOddTime e+512*4^b at h₀
-      change dyadicOddTime (e+2) ≤ 2*dyadicOddTime (e+1)+512*4^b at h₁
-      change dyadicOddTime (e+3) ≤ 2*dyadicOddTime (e+2)+512*4^b at h₂
-      change 13*dyadicOddTime e+23*(512*4^b)+65 ≤ 22*2^e at ih
-      dsimp only
-      rw [show 15+3*(b+1)=e+3 by dsimp [e]; omega,pow_succ' 4 b,pow_add 2 e 3]
-      omega
-  apply density_of_dyadic_low_bits
-  refine ⟨15,fun e he => ?_⟩
-  let b := (e-15)/3
-  let a := 15+3*b
-  have hh := reserve b
-  change 13*dyadicOddTime a+23*(512*4^b)+65 ≤ 22*2^a at hh
-  have h₀ := h b 0 (by decide)
-  have h₁ := h b 1 (by decide)
-  change dyadicOddTime (a+1) ≤ 2*dyadicOddTime a+512*4^b at h₀
-  change dyadicOddTime (a+2) ≤ 2*dyadicOddTime (a+1)+512*4^b at h₁
-  change 13*dyadicOddTime e+65 ≤ 22*2^e
-  rcases (show e=a ∨ e=a+1 ∨ e=a+2 by dsimp [a,b]; omega) with h|h|h
-  · rw [h]; omega
-  · rw [h,pow_succ' 2 a]; omega
-  · rw [h,pow_add 2 a 2]; omega
-
 theorem rawWord_eq_iff_mod (n a b:ℕ) :
-    rawWord n a = rawWord n b ↔ a%2^n = b%2^n := by
+    rawWord n a=rawWord n b ↔ a%2^n=b%2^n := by
   let l := rawWord n a
   have hl : l.length=n := rawWord_length n a
-  have cert (v:ℕ) : l = rawWord n v ↔
-      (P₇)^[parityWeight l] v%2^n = parityTaps l%2^n := by
+  have cert (v:ℕ) : l=rawWord n v ↔
+      (P₇)^[parityWeight l] v%2^n=parityTaps l%2^n := by
     simpa only [hl] using parity_certificate_iff l v
   have ha := (cert a).mp rfl
   change l=rawWord n b ↔ _
@@ -3961,9 +3897,9 @@ theorem rawWord_eq_iff_mod (n a b:ℕ) :
     pow_two_dvd_map _ (P_iter_double _) (P_iter_parity _),low_bits_eq]
   exact eq_comm
 
-private theorem raw_step_width {v n:ℕ} (hv : v<2^n) : CL7 v<2^(n+1) := by
+private lemma raw_step_width {v n:ℕ} (hv : v<2^n) : CL7 v<2^(n+1) := by
   have hq : (2:ℕ)^(n+2)=4*2^n := by rw [pow_add]; ring
-  have hx : v ^^^ (2*v) ^^^ (4*v) ^^^ 1 < 2^(n+2) := by
+  have hx : v ^^^ (2*v) ^^^ (4*v) ^^^ 1<2^(n+2) := by
     apply xor_lt_two_pow
     · apply xor_lt_two_pow
       · apply xor_lt_two_pow <;> rw [hq] <;> omega
@@ -3973,17 +3909,17 @@ private theorem raw_step_width {v n:ℕ} (hv : v<2^n) : CL7 v<2^(n+1) := by
   rw [CL7,pow_succ']
   split <;> omega
 
-private theorem no_raw_return (p:ℕ) (hp : 0<p) : CL7^[p] 71 ≠ 71 := by
+private lemma no_raw_return (p:ℕ) (hp : 0<p) : CL7^[p] 71≠71 := by
   intro hc
   let B := (range p).sup (fun j => CL7^[j] 71)
-  have bounded (k:ℕ) : CL7^[k] 71 ≤ B := by
+  have bounded (k:ℕ) : CL7^[k] 71≤B := by
     induction k using Nat.strong_induction_on with
     | ind k ih =>
       by_cases hk : k<p
       · exact le_sup (s:=range p) (f:=fun j => CL7^[j] 71)
           (mem_range.mpr hk)
-      · have he : CL7^[k-p] (CL7^[p] 71) = CL7^[k] 71 := by
-          rw [← iterate_add_apply,Nat.sub_add_cancel (by omega)]
+      · have he : CL7^[k-p] (CL7^[p] 71)=CL7^[k] 71 := by
+          rw [← iter_add,Nat.sub_add_cancel (by omega)]
         rw [← he,hc]
         exact ih (k-p) (by omega)
   obtain ⟨k,hk⟩ := Collatz.P.S0018 B
@@ -3991,16 +3927,16 @@ private theorem no_raw_return (p:ℕ) (hp : 0<p) : CL7^[p] 71 ≠ 71 := by
 
 /-- No nonempty raw parity prefix repeats immediately. -/
 theorem no_doubled_raw_prefix (p:ℕ) (hp : 0<p) :
-    rawWord p 71 ≠ rawWord p (CL7^[p] 71) := by
+    rawWord p 71≠rawWord p (CL7^[p] 71) := by
   by_cases hs : p<15
   · have hsmall : ∀ j : Fin 15, 0<j.val →
-        rawWord j.val 71 ≠ rawWord j.val (CL7^[j.val] 71) := by decide +kernel
+        rawWord j.val 71≠rawWord j.val (CL7^[j.val] 71) := by decide +kernel
     exact hsmall ⟨p,hs⟩ hp
-  · have hw (j:ℕ) : CL7^[15+j] 71 < 2^(15+j) := by
+  · have hw (j:ℕ) : CL7^[15+j] 71<2^(15+j) := by
       induction j with
       | zero => decide +kernel
       | succ j ih =>
-        rw [← Nat.add_assoc,iterate_succ_apply']
+        rw [← add_assoc,iter_succ']
         exact raw_step_width ih
     have ha : 71<2^p := lt_of_lt_of_le (by decide : 71<2^7)
       (pow2_mono (by omega : 7≤p))
@@ -4014,27 +3950,27 @@ theorem no_doubled_raw_prefix (p:ℕ) (hp : 0<p) :
 /-- Replace x by x⁴ and multiply by (1+x²)(1+x⁴). -/
 def quadrupleSeed (v:ℕ) := clMul 85 (expand4 v)
 
-private theorem quadruple_even (b:ℕ) : quadrupleSeed (2*b) = 16*quadrupleSeed b := by
+private lemma quadruple_even (b:ℕ) : quadrupleSeed (2*b)=16*quadrupleSeed b := by
   rw [quadrupleSeed,expand4_two_mul,show (16:ℕ)=2^4 by decide,clMul_shift]
   rfl
 
-private theorem quadruple_odd (b:ℕ) : quadrupleSeed (1+2*b) = 85 ^^^ (16*quadrupleSeed b) := by
+private lemma quadruple_odd (b:ℕ) : quadrupleSeed (1+2*b)=85 ^^^ (16*quadrupleSeed b) := by
   rw [← one_xor_two_mul,quadrupleSeed,expand4_xor,clMul_xor_right,
     clMul_expand4_1,← quadrupleSeed,quadruple_even]
 
-private theorem quadruple_step (v:ℕ) :
-    CL7^[4] (quadrupleSeed v) = quadrupleSeed (CL7 v) := by
+private lemma quadruple_step (v:ℕ) :
+    CL7^[4] (quadrupleSeed v)=quadrupleSeed (CL7 v) := by
   let b := v/2
   have dbl (u:ℕ) : CL7 (2*u)=u := by rw [CL7,ite_eq_left (by omega)]; omega
   rcases mod_two_eq_zero_or_one v with h|h
   · rw [show v=2*b by dsimp [b]; omega,quadruple_even,dbl,
       show 16*quadrupleSeed b=2*(2*(2*(2*quadrupleSeed b))) by ring]
-    simp [iterate_succ_apply,dbl]
+    simp [iter_succ,dbl]
   · have hc : CL7 (1+2*b)=P₇ b ^^^ 3 := by
       rw [CL7,ite_eq_right (by omega),← clMul_seven,← one_xor_two_mul,clMul_xor_right,
-        clMul_one_right,clMul_two_mul_right,S0018Aux.xor_right_comm,div_two_xor,
+        clMul_one_right,clMul_two_mul_right,xor_right_comm₇,div_two_xor,
         show (7 ^^^ 1)/2=3 by decide,show 2*P₇ b/2=P₇ b by omega,
-        S0018Aux.xor_comm]
+        xor_comm₇]
     rw [show v=1+2*b by dsimp [b]; omega,hc]
     simpa only [quadrupleSeed,zero_xor] using
       transition_mod2 0 85 4 0 85 3 85 1360 1285 20485 b
@@ -4043,64 +3979,64 @@ private theorem quadruple_step (v:ℕ) :
 
 /-- Repeat each parity symbol four times. -/
 theorem quadruple_parity (v i r:ℕ) (hr : r<4) :
-    (CL7^[4*i+r] (quadrupleSeed v))%2 = (CL7^[i] v)%2 := by
-  have atGroup (t:ℕ) : CL7^[4*t] (quadrupleSeed v) = quadrupleSeed (CL7^[t] v) := by
+    (CL7^[4*i+r] (quadrupleSeed v))%2=(CL7^[i] v)%2 := by
+  have atGroup (t:ℕ) : CL7^[4*t] (quadrupleSeed v)=quadrupleSeed (CL7^[t] v) := by
     induction t with
     | zero => rfl
     | succ t ih =>
-      rw [show 4*(t+1)=4+4*t by omega,iterate_add_apply,ih,quadruple_step,
-        iterate_succ_apply']
-  rw [Nat.add_comm,iterate_add_apply,atGroup]
+      rw [show 4*(t+1)=4+4*t by omega,iter_add,ih,quadruple_step,
+        iter_succ']
+  rw [add_comm,iter_add,atGroup]
   let u := CL7^[i] v
-  change (CL7^[r] (quadrupleSeed u))%2 = u%2
+  change (CL7^[r] (quadrupleSeed u))%2=u%2
   rcases mod_two_eq_zero_or_one u with h|h
   · have hmod : quadrupleSeed u%2^4=0%2^4 := by
       rw [show u=2*(u/2) by omega,quadruple_even]; omega
     rw [raw_parity_prefix 4 _ 0 hmod r hr,h]
     interval_cases r <;> decide
   · have hmod : quadrupleSeed u%2^4=85%2^4 := by
-      conv_lhs => rw [show u=1+2*(u/2) by omega,quadruple_odd,xor_mod_two_pow,
+      conv_lhs => rw [show u=1+2*(u/2) by omega,quadruple_odd,xor_mod,
         show (16*quadrupleSeed (u/2))%2^4=0 by omega,xor_zero]
     rw [raw_parity_prefix 4 _ 85 hmod r hr,h]
     interval_cases r <;> decide
 
 /-- Eight evens violate the drawdown bound. -/
 theorem quadruple_prefix_absent (j:ℕ) :
-    rawWord 90 (CL7^[j] 71) ≠ rawWord 90 (quadrupleSeed 71) := by
+    rawWord 90 (CL7^[j] 71)≠rawWord 90 (quadrupleSeed 71) := by
   intro he
   have hmod := (rawWord_eq_iff_mod 90 _ _).mp he
   have heven (r:ℕ) (hr : r<6) : (CL7^[j+84+r] 71)%2=0 := by
     have hh : (CL7^[21+r/4] 71)%2=0 := by
       rcases (show r/4=0 ∨ r/4=1 by omega) with h|h <;> rw [h] <;> decide +kernel
     have ht : 4*(21+r/4)+r%4<90 := by omega
-    rw [show j+84+r=(4*(21+r/4)+r%4)+j by omega,iterate_add_apply,
+    rw [show j+84+r=(4*(21+r/4)+r%4)+j by omega,iter_add,
       raw_parity_prefix 90 _ _ hmod _ ht,
       quadruple_parity 71 _ _ (mod_lt _ (by decide)),hh]
   have hc (r:ℕ) (hr : r≤6) : O (j+84+r)=O (j+84) := by
     induction r with
     | zero => rfl
-    | succ r ih => rw [← Nat.add_assoc,oddCount,heven r (by omega),Nat.add_zero,ih (by omega)]
+    | succ r ih => rw [← add_assoc,oddCount,heven r (by omega),add_zero,ih (by omega)]
   have hd := raw_surplus_drawdown (by omega : 3≤j+84) (by omega : j+84≤j+84+6)
   rw [hc 6 (by decide)] at hd
   omega
 
 /-! Transport the unread tail by two shifts over a dyadic window. -/
 
-private theorem split_low_bits (v h:ℕ) :
-    v%2^h ^^^ (2^h*(v/2^h)) = v := by
+private lemma split_low_bits (v h:ℕ) :
+    v%2^h ^^^ (2^h*(v/2^h))=v := by
   let z := v%2^h ^^^ (2^h*(v/2^h))
   have hp : 0<(2:ℕ)^h := by positivity
-  have lo : z%2^h = v%2^h := by
-    rw [show z=v%2^h ^^^ (2^h*(v/2^h)) by rfl,xor_mod_two_pow,
+  have lo : z%2^h=v%2^h := by
+    rw [show z=v%2^h ^^^ (2^h*(v/2^h)) by rfl,xor_mod,
       mod_mod,Nat.mul_mod_right,xor_zero]
-  have hi : z/2^h = v/2^h := by
+  have hi : z/2^h=v/2^h := by
     have hh := xor_shift_right (v%2^h) (2^h*(v/2^h)) h
-    simpa only [shiftRight_eq_div_pow,Nat.div_eq_of_lt (mod_lt v hp),
+    simpa only [shr_div,Nat.div_eq_of_lt (mod_lt v hp),
       Nat.mul_div_cancel_left _ hp,zero_xor] using hh
   change z=v
   calc
-    z = z%2^h+2^h*(z/2^h) := (Nat.mod_add_div ..).symm
-    _ = v := by rw [lo,hi,Nat.mod_add_div]
+    z=z%2^h+2^h*(z/2^h) := (Nat.mod_add_div ..).symm
+    _=v := by rw [lo,hi,Nat.mod_add_div]
 
 private def widenChunk (q v:ℕ) (run : ℕ → ℕ × ℕ) : ℕ × ℕ :=
   let width := 2*q+1
@@ -4109,24 +4045,24 @@ private def widenChunk (q v:ℕ) (run : ℕ → ℕ × ℕ) : ℕ × ℕ :=
   let folded := high ^^^ (high <<< q) ^^^ (high <<< (2*q))
   (low ^^^ (folded <<< (shorts+1)), shorts)
 
-private theorem widenChunk_spec (e v:ℕ) (run : ℕ → ℕ × ℕ)
-    (hrun : ∀ a, run a = (δ^[2^e] a, σ (2^e) a)) :
-    widenChunk (2^e) v run = (δ^[2^e] v, σ (2^e) v) := by
+private lemma widenChunk_spec (e v:ℕ) (run : ℕ → ℕ × ℕ)
+    (hrun : ∀ a,run a=(δ^[2^e] a,σ (2^e) a)) :
+    widenChunk (2^e) v run=(δ^[2^e] v, σ (2^e) v) := by
   let q := (2:ℕ)^e
   let width := 2*q+1
   let a := v%2^width
   let u := v/2^width
   let s := σ q a+1
   have hc := shorts_cost q a
-  have he : bitsUsed q a+s=width := by dsimp [s,width]; omega
+  have he : μ q a+s=width := by dsimp [s,width]; omega
   have ht := digit_tail_transport q a s u (by dsimp [s]; omega)
   have hv : a ^^^ (2^width*u)=v := split_low_bits v width
   rw [he,hv,P_iter_pow_two] at ht
   have hs : σ q a=σ q v :=
     shorts_mod (k:=width) (by dsimp [width]; omega) (mod_mod ..)
-  simp only [widenChunk,hrun,shiftRight_eq_div_pow,Nat.shiftLeft_eq]
+  simp only [widenChunk,hrun,shr_div,Nat.shiftLeft_eq]
   apply Prod.ext
-  · simpa only [q,a,width,u,s,Nat.mul_comm] using ht.symm
+  · simpa only [q,a,width,u,s,mul_comm] using ht.symm
   · exact hs
 
 private def smallChunk : ℕ → ℕ → ℕ → ℕ × ℕ
@@ -4138,15 +4074,15 @@ private def smallChunk : ℕ → ℕ → ℕ → ℕ × ℕ
     if d=0 then smallChunk n (p <<< 1) (c+1)
     else smallChunk n (p ^^^ d) c
 
-private theorem smallChunk_spec (n v c:ℕ) :
-    smallChunk n v c = (δ^[n] v,c+σ n v) := by
+private lemma smallChunk_spec (n v c:ℕ) :
+    smallChunk n v c=(δ^[n] v,c+σ n v) := by
   induction n generalizing v c with
   | zero => simp [smallChunk,digitShorts]
   | succ n ih =>
-    simp only [smallChunk,digitShorts,iterate_succ_apply,digitStep,
-      clMul_seven,Nat.shiftLeft_eq,shiftRight_eq_div_pow,
+    simp only [smallChunk,digitShorts,iter_succ,digitStep,
+      clMul_seven,Nat.shiftLeft_eq,shr_div,
       show (2:ℕ)^2=4 by decide,show (2:ℕ)^1=2 by decide]
-    split <;> simp only [ih,Nat.mul_comm _ 2,Nat.mul_comm _ 4,Nat.zero_add]
+    split <;> simp only [ih,mul_comm _ 2,mul_comm _ 4,zero_add]
     congr 1
     omega
 
@@ -4161,33 +4097,103 @@ def dyadicBlocks : ℕ → ℕ → ℕ × ℕ
       let (last,right) := half middle
       (last,left+right)
 
-theorem dyadicBlocks_spec (e v:ℕ) :
-    dyadicBlocks e v = (δ^[2^e] v, σ (2^e) v) := by
-  induction e generalizing v with
-  | zero => simp [dyadicBlocks,digitShorts]
-  | succ e ih =>
-    let q := (2:ℕ)^e
-    have h (a:ℕ) := widenChunk_spec e a _ ih
-    by_cases he : e<4
-    · simp only [dyadicBlocks,he,↓reduceIte,smallChunk_spec,Nat.zero_add]
-    simp only [dyadicBlocks,he,↓reduceIte,h]
-    have hp : (2:ℕ)^(e+1) = q+q := by dsimp [q]; rw [pow_succ']; omega
-    rw [hp,iterate_add_apply]
-    have h₁ := shorts_cost q v
-    have h₂ := shorts_cost q (δ^[q] v)
-    have h₃ := shorts_cost (q+q) v
-    rw [bitsUsed_add] at h₃
-    refine Prod.ext rfl ?_
-    change σ q v+σ q (δ^[q] v)=σ (q+q) v
-    omega
-
-private theorem digitShorts_add (m n v:ℕ) :
+private lemma digitShorts_add (m n v:ℕ) :
     σ (m+n) v=σ m v+σ n (δ^[m] v) := by
   have h₁ := shorts_cost m v
   have h₂ := shorts_cost n (δ^[m] v)
   have h₃ := shorts_cost (m+n) v
   rw [bitsUsed_add] at h₃
   omega
+
+theorem dyadicBlocks_spec (e v:ℕ) :
+    dyadicBlocks e v=(δ^[2^e] v, σ (2^e) v) := by
+  induction e generalizing v with
+  | zero => simp [dyadicBlocks,digitShorts]
+  | succ e ih =>
+    let q := (2:ℕ)^e
+    have h (a:ℕ) := widenChunk_spec e a _ ih
+    by_cases he : e<4
+    · simp only [dyadicBlocks,he,↓reduceIte,smallChunk_spec,zero_add]
+    simp only [dyadicBlocks,he,↓reduceIte,h]
+    have hp : (2:ℕ)^(e+1)=q+q := by dsimp [q]; rw [pow_succ']; omega
+    rw [hp,iter_add,digitShorts_add]
+
+private lemma dyadic_count (e:ℕ) : (dyadicBlocks e 4).2=F (2^e) := by
+  rw [dyadicBlocks_spec]
+  simpa only [show β 0=4 by decide,show F 0=0 by rfl,add_zero,zero_add] using
+    shorts_from_71 (2^e) 0
+
+set_option maxRecDepth 2048 in
+private lemma initial_band (e:ℕ) (hlo : 5≤e) (hhi : e≤13) :
+    4*2^e+25≤13*F (2^e) := by
+  rw [← dyadic_count]
+  interval_cases e <;> decide +kernel
+
+set_option maxRecDepth 2048 in
+private lemma sample_key :
+    F (2^13)=2749 ∧ F (2^14)=5449 ∧ F (2^15)=10860 ∧ F (2^16)=21779 := by
+  simp only [← dyadic_count]
+  decide +kernel
+
+theorem initial_dyadic_low_bits (e:ℕ) (hl : 7≤e) (hu : e≤15) :
+    13*lowIndex (cancelLowest^[2^e] 71)+65≤22*2^e := by
+  let n := (2:ℕ)^(e-2)
+  have hq : (2:ℕ)^e=4*n := by
+    dsimp only [n]
+    conv_lhs => rw [show e=2+(e-2) by omega,pow_add]
+    rfl
+  have hf := initial_band (e-2) (by omega) (by omega)
+  change 4*n+25≤13*F n at hf
+  rw [hq]
+  exact low_bit_from_short_count n (by omega)
+
+def dyadicOddTime (e:ℕ) := lowIndex (cancelLowest^[2^e] 71)
+
+open Collatz.P.S0102Aux renaming dyadicOddTime → D₇
+
+/-- Three doublings per group with allowance 512 times 4^b. -/
+theorem density_of_dyadic_drift
+    (h : ∀ b r : ℕ, r<3 → let e := 15+3*b+r
+      D₇ (e+1)≤2*D₇ e+512*4^b) : S0102 := by
+  have reserve (b:ℕ) : let e := 15+3*b
+      13*D₇ e+23*(512*4^b)+65≤22*2^e := by
+    induction b with
+    | zero =>
+      have ht := low_bit_block_time 8192
+      simp only [show F 8192=2749 from sample_key.1] at ht
+      have arithmetic (z:ℕ) (hz : z+4*2749≤8*8192+1) :
+          13*z+23*512+65≤22*(4*8192) := by omega
+      dsimp only
+      simp only [mul_zero,add_zero,pow_zero,mul_one,D₇,
+        show (2:ℕ)^15=4*8192 by decide]
+      exact arithmetic _ ht
+    | succ b ih =>
+      let e := 15+3*b
+      have h₀ := h b 0 (by decide)
+      have h₁ := h b 1 (by decide)
+      have h₂ := h b 2 (by decide)
+      change D₇ (e+1)≤2*D₇ e+512*4^b at h₀
+      change D₇ (e+2)≤2*D₇ (e+1)+512*4^b at h₁
+      change D₇ (e+3)≤2*D₇ (e+2)+512*4^b at h₂
+      change 13*D₇ e+23*(512*4^b)+65≤22*2^e at ih
+      dsimp only
+      rw [show 15+3*(b+1)=e+3 by dsimp [e]; omega,pow_succ' 4 b,pow_add 2 e 3]
+      omega
+  apply density_of_dyadic_low_bits
+  refine ⟨15,fun e he => ?_⟩
+  let b := (e-15)/3
+  let a := 15+3*b
+  have hh := reserve b
+  change 13*D₇ a+23*(512*4^b)+65≤22*2^a at hh
+  have h₀ := h b 0 (by decide)
+  have h₁ := h b 1 (by decide)
+  change D₇ (a+1)≤2*D₇ a+512*4^b at h₀
+  change D₇ (a+2)≤2*D₇ (a+1)+512*4^b at h₁
+  change 13*D₇ e+65≤22*2^e
+  rcases (show e=a ∨ e=a+1 ∨ e=a+2 by dsimp [a,b]; omega) with h|h|h
+  · rw [h]; omega
+  · rw [h,pow_succ' 2 a]; omega
+  · rw [h,pow_add 2 a 2]; omega
 
 /-- Retain eight blocks to locate the odd symbol. -/
 private def beforeEight : ℕ → ℕ → ℕ × ℕ
@@ -4197,9 +4203,9 @@ private def beforeEight : ℕ → ℕ → ℕ × ℕ
     let (last,right) := beforeEight e middle
     (last,left+right)
 
-private theorem beforeEight_spec (e v:ℕ) :
+private lemma beforeEight_spec (e v:ℕ) :
     let m := (2:ℕ)^(e+3)-8
-    beforeEight e v = (δ^[m] v,σ m v) := by
+    beforeEight e v=(δ^[m] v,σ m v) := by
   induction e generalizing v with
   | zero => rfl
   | succ e ih =>
@@ -4210,82 +4216,60 @@ private theorem beforeEight_spec (e v:ℕ) :
     dsimp only
     simp only [beforeEight,dyadicBlocks_spec,ih]
     rw [hs,digitShorts_add]
-    rw [Nat.add_comm q (q-8),iterate_add_apply]
+    rw [add_comm q (q-8),iter_add]
 
 private def snapshot (e:ℕ) : ℕ × ℕ :=
   let (v,f) := beforeEight e 4
   (v%131072,f)
 
-private theorem snapshot_spec (e:ℕ) : let m := (2:ℕ)^(e+3)-8
+private lemma snapshot_spec (e:ℕ) : let m := (2:ℕ)^(e+3)-8
     snapshot e=(β m%131072,F m) := by
   simp only [snapshot,beforeEight_spec,boundary_orbit]
   have hc := shorts_from_71 ((2:ℕ)^(e+3)-8) 0
   simpa only [show β 0=4 by decide,show F 0=0 by rfl,
-    Nat.zero_add,Nat.add_zero] using congrArg (fun t => ((δ^[(2:ℕ)^(e+3)-8] 4)%131072,t)) hc
+    zero_add,add_zero] using congrArg (fun t => ((δ^[(2:ℕ)^(e+3)-8] 4)%131072,t)) hc
 
 set_option maxRecDepth 2048 in
-private theorem snapshot_10 : snapshot 10=(53288,2746) := by decide +kernel
+private lemma snapshot_10 : snapshot 10=(53288,2746) := by decide +kernel
 set_option maxRecDepth 2048 in
-private theorem snapshot_11 : snapshot 11=(115428,5445) := by decide +kernel
+private lemma snapshot_11 : snapshot 11=(115428,5445) := by decide +kernel
 set_option maxRecDepth 2048 in
-private theorem snapshot_12 : snapshot 12=(2640,10857) := by decide +kernel
+private lemma snapshot_12 : snapshot 12=(2640,10857) := by decide +kernel
 set_option maxRecDepth 2048 in
-private theorem snapshot_13 : snapshot 13=(88484,21778) := by decide +kernel
+private lemma snapshot_13 : snapshot 13=(88484,21778) := by decide +kernel
 
-private theorem sampled_shorts (e m d f c:ℕ)
-    (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f)) (hc : σ 8 d=c) :
-    F (m+8)=f+c := by
-  have he := snapshot_spec e
-  dsimp only at he
-  rw [hm,hs,Prod.mk.injEq] at he
-  have hw : σ 8 d = σ 8 (β m) := by
-    apply shorts_mod (k:=17) (by decide)
-    change d%131072=β m%131072
-    rw [he.1,mod_mod]
-  have hh := shorts_from_71 8 m
-  omega
-
-private theorem checkpoint_14 : F 16384=5449 :=
-  sampled_shorts 11 16376 _ _ 4 (by decide) snapshot_11 (by decide +kernel)
-
-private theorem checkpoint_15 : F 32768=10860 :=
-  sampled_shorts 12 32760 _ _ 3 (by decide) snapshot_12 (by decide +kernel)
-
-private theorem checkpoint_16 : F 65536=21779 :=
-  sampled_shorts 13 65528 _ _ 1 (by decide) snapshot_13 (by decide +kernel)
-
-private theorem boundary_low_iff (k u w:ℕ) :
+private lemma boundary_low_iff (k u w:ℕ) :
     boundaryWord u%2^k=boundaryWord w%2^k ↔ u%2^k=w%2^k := by
   rw [← low_bits_eq,← low_bits_eq]
   have he : boundaryWord u ^^^ boundaryWord w=adjacent (u ^^^ w) := by
-    rw [boundaryWord,boundaryWord,xor_four,S0018Aux.xor_self,xor_zero,adjacent_xor]
+    rw [boundaryWord,boundaryWord,xor_four,xor_self₇,xor_zero,adjacent_xor]
   rw [he,pow_two_dvd_map _ adjacent_double adjacent_parity]
 
-private theorem sampled_state {m b:ℕ}
+private lemma sampled_state {m b:ℕ}
     (hs : β m%131072=boundaryWord (2*b)%131072) :
-    (blockState m).1=.s0 ∧ (blockState m).2%65536=b%65536 := by
-  have hpack : pack (proj (blockState m))=W m := by
-    rw [blockState,proj_step3_iter]; rfl
+    (B₇ m).1=.s0 ∧ (B₇ m).2%65536=b%65536 := by
+  have hpack : pack (proj (B₇ m))=W m := by
+    rw [B₇,proj_step3_iter]; rfl
   have hw := (boundary_low_iff 17 _ _).mp hs
   rw [← hpack] at hw
-  obtain ⟨s,a,hsa⟩ : ∃ s a, blockState m=(s,a) := ⟨_,_,rfl⟩
+  obtain ⟨s,a,hsa⟩ : ∃ s a,B₇ m=(s,a) := ⟨_,_,rfl⟩
   rw [hsa] at hw ⊢
-  cases s <;> simp only [proj,pack_eq,Bool.false_eq_true,↓reduceIte,Nat.zero_add] at hw ⊢
+  cases s <;> simp only [proj,pack_eq,Bool.false_eq_true,↓reduceIte,zero_add] at hw ⊢
   · change (2*a)%(2*65536)=(2*b)%(2*65536) at hw
     rw [Nat.mul_mod_mul_left,Nat.mul_mod_mul_left] at hw
     exact ⟨True.intro,by omega⟩
   all_goals change (1+2*a)%131072=2*b%131072 at hw
   all_goals omega
 
-private theorem lift_s0_low {a b:ℕ} (h : a%65536=b%65536) :
+private lemma lift_s0_low {a b:ℕ} (h : a%65536=b%65536) :
     lift (.s0,a)%2^64=lift (.s0,b)%2^64 := by
   obtain ⟨t,ht⟩ := (low_bits_eq 16 a b).mpr h
   apply (low_bits_eq 64 _ _).mp
-  rw [lift,lift,xor_four,S0018Aux.xor_self,zero_xor,← clMul_xor_right,
+  rw [lift,lift,xor_four,xor_self₇,zero_xor,← clMul_xor_right,
     ← expand4_xor,ht,expand4_shift,clMul_shift]
   exact dvd_mul_right ..
 
-private theorem sampled_time (e m d f b r:ℕ)
+private lemma sampled_time (e m d f b r:ℕ)
     (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f))
     (hd : boundaryWord (2*b)%131072=d) (hr : r<64)
     (hc : oddCount CL7 (lift (.s0,b)) r=30) (ho : (CL7^[r] (lift (.s0,b)))%2=1) :
@@ -4294,13 +4278,13 @@ private theorem sampled_time (e m d f b r:ℕ)
   dsimp only at he
   rw [hm,hs,Prod.mk.injEq] at he
   obtain ⟨hstate,hpar⟩ := sampled_state (he.1.symm.trans hd.symm)
-  obtain ⟨s,a,hx⟩ : ∃ s a, blockState m=(s,a) := ⟨_,_,rfl⟩
+  obtain ⟨s,a,hx⟩ : ∃ s a,B₇ m=(s,a) := ⟨_,_,rfl⟩
   rw [hx] at hstate hpar
   change s=.s0 at hstate
   subst s
   have hl := lift_s0_low hpar
   have hraw := (rawWord_eq_iff_mod r _ _).mpr
-    (ModEq.of_dvd (Nat.pow_dvd_pow 2 hr.le) hl)
+    (ModEq.of_dvd (pow_dvd 2 hr.le) hl)
   have hcnt := congrArg parityWeight hraw
   rw [rawWord_weight,rawWord_weight,hc] at hcnt
   have hp := raw_parity_prefix 64 _ _ hl r hr
@@ -4308,35 +4292,35 @@ private theorem sampled_time (e m d f b r:ℕ)
   let k := T₇ m+r
   have hcount : O k=4*(m+8) := by
     rw [show k=T₇ m+r by rfl,count_add,odd_identity,reaches_block]
-    simp only [hx,stateOffset,hcnt,Nat.add_zero]
+    simp only [hx,stateOffset,hcnt,add_zero]
     omega
   have hodd : (CL7^[k] 71)%2=1 := by
-    rw [show k=r+T₇ m by dsimp [k]; omega,iterate_add_apply,reaches_block]
+    rw [show k=r+T₇ m by dsimp [k]; omega,iter_add,reaches_block]
     rw [hx]; exact hp
   have hrun := cancellation_orbit k
   rw [hcount] at hrun
   have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hodd)]
-  rw [hrun,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+  rw [hrun,lowIndex_shift k _ (nonzero_raw k),hz,add_zero]
   have htime := time_identity m
   rw [← fastCount_eq_shortCount,← he.2] at htime
   dsimp only [k]; omega
 
-private theorem sampled_checkpoint (e m d f b r v:ℕ)
+private lemma sampled_checkpoint (e m d f b r v:ℕ)
     (hm : (2:ℕ)^(e+3)-8=m) (hs : snapshot e=(d,f))
     (hd : boundaryWord (2*b)%131072=d) (hr : r<64)
     (hc : oddCount CL7 (lift (.s0,b)) r=30) (ho : (CL7^[r] (lift (.s0,b)))%2=1)
-    (hv : v+4*f=3+8*m+r) : dyadicOddTime (e+5)=v := by
+    (hv : v+4*f=3+8*m+r) : D₇ (e+5)=v := by
   have ht := sampled_time e m d f b r hm hs hd hr hc ho
   have hq : 8≤(2:ℕ)^(e+3) := pow2_mono (show 3≤e+3 by omega)
   have hpow : (2:ℕ)^(e+5)=4*(m+8) := by
     rw [show e+5=(e+3)+2 by omega,pow_add]; omega
-  unfold dyadicOddTime
+  unfold D₇
   rw [hpow]
   exact Nat.add_right_cancel (ht.trans hv.symm)
 
 theorem exact_odd_checkpoints :
-    dyadicOddTime 15=54537 ∧ dyadicOddTime 16=109277 ∧
-    dyadicOddTime 17=218701 ∧ dyadicOddTime 18=437168 := by
+    D₇ 15=54537 ∧ D₇ 16=109277 ∧
+    D₇ 17=218701 ∧ D₇ 18=437168 := by
   exact ⟨sampled_checkpoint 10 8184 53288 2746 10227 46 54537 (by decide) snapshot_10
       (by decide +kernel) (by decide) (by decide +kernel) (by decide +kernel) (by decide),
     sampled_checkpoint 11 16376 115428 5445 41169 46 109277 (by decide) snapshot_11
@@ -4353,18 +4337,18 @@ def rankOffset (s : State) (a:ℕ) : ℕ :=
   | .s1 => 2
   | .s2 => if a%4=1 then 5 else if a%4=3 then 4 else 1
 
-private theorem offset_local (s : State) (a:ℕ) :
+private lemma offset_local (s : State) (a:ℕ) :
     let j := rankOffset s a
-    stateOffset s+oddCount CL7 (lift (s,a)) j = 2 ∧
+    stateOffset s+oddCount CL7 (lift (s,a)) j=2 ∧
     (CL7^[j] (lift (s,a)))%2=1 ∧
-    j+2 ≤ step3Steps (s,a) ∧ step3Steps (s,a) ≤ j+7 := by
+    j+2≤step3Steps (s,a) ∧ step3Steps (s,a)≤j+7 := by
   let d : Fin 4 := ⟨a%4,mod_lt _ (by decide)⟩
   have hc (u : State) (b : Fin 4) : let j := rankOffset u b.val
       stateOffset u+oddCount CL7 (lift (u,b.val)) j=2 ∧
       (CL7^[j] (lift (u,b.val)))%2=1 ∧ j<8 ∧
       j+2≤step3Steps (u,b.val) ∧ step3Steps (u,b.val)≤j+7 := by
     cases u <;> revert b <;> decide +kernel
-  have hj : rankOffset s a = rankOffset s d.val := by
+  have hj : rankOffset s a=rankOffset s d.val := by
     dsimp only [d]; cases s <;> simp [rankOffset,Nat.mod_mod_of_dvd]
   have hl : step3Steps (s,a)=step3Steps (s,d.val) := by
     dsimp only [d]; cases s <;> simp [step3Steps,Nat.mod_mod_of_dvd]
@@ -4375,30 +4359,30 @@ private theorem offset_local (s : State) (a:ℕ) :
 
 theorem odd_time_from_block (n:ℕ) :
     lowIndex (cancelLowest^[4*(n+1)] 71) =
-      T₇ n+rankOffset (blockState n).1 (blockState n).2 := by
-  let j := rankOffset (blockState n).1 (blockState n).2
+      T₇ n+rankOffset (B₇ n).1 (B₇ n).2 := by
+  let j := rankOffset (B₇ n).1 (B₇ n).2
   let k := T₇ n+j
-  obtain ⟨hc,ho,_,_⟩ := offset_local (blockState n).1 (blockState n).2
+  obtain ⟨hc,ho,_,_⟩ := offset_local (B₇ n).1 (B₇ n).2
   have hcnt : O k=4*(n+1) := by
     dsimp only [k]
     rw [count_add,odd_identity,reaches_block]
-    change stateOffset (blockState n).1+oddCount CL7 (lift (blockState n)) j=2 at hc
+    change stateOffset (B₇ n).1+oddCount CL7 (lift (B₇ n)) j=2 at hc
     omega
   have hodd : (CL7^[k] 71)%2=1 := by
-    dsimp only [k]; rw [Nat.add_comm,iterate_add_apply,reaches_block]; exact ho
+    dsimp only [k]; rw [add_comm,iter_add,reaches_block]; exact ho
   have hz : lowIndex (CL7^[k] 71)=0 := by rw [lowIndex,dite_eq_left (Or.inr hodd)]
   have horb := cancellation_orbit k
   rw [hcnt] at horb
-  rw [horb,lowIndex_shift k _ (nonzero_raw k),hz,Nat.add_zero]
+  rw [horb,lowIndex_shift k _ (nonzero_raw k),hz,add_zero]
 
 /-- Uniform two- to seven-step correction. -/
 theorem odd_time_window (n:ℕ) (hn : 0<n) :
     let t := lowIndex (cancelLowest^[4*n] 71)
-    t+2 ≤ T₇ n ∧ T₇ n ≤ t+7 := by
+    t+2≤T₇ n ∧ T₇ n≤t+7 := by
   obtain ⟨j,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
-  obtain ⟨_,_,hl,hu⟩ := offset_local (blockState j).1 (blockState j).2
-  change rankOffset (blockState j).1 (blockState j).2+2 ≤ step3Steps (blockState j) at hl
-  change step3Steps (blockState j) ≤ rankOffset (blockState j).1 (blockState j).2+7 at hu
+  obtain ⟨_,_,hl,hu⟩ := offset_local (B₇ j).1 (B₇ j).2
+  change rankOffset (B₇ j).1 (B₇ j).2+2≤step3Steps (B₇ j) at hl
+  change step3Steps (B₇ j)≤rankOffset (B₇ j).1 (B₇ j).2+7 at hu
   dsimp only
   rw [odd_time_from_block,blockTime]
   omega
@@ -4409,7 +4393,7 @@ theorem doubled_time_discrepancy (n:ℕ) (hn : 0<n) :
     let u := lowIndex (cancelLowest^[4*(2*n)] 71)
     let first := F n
     let second := σ n (β n)
-    u+4*second ≤ 2*t+4*first+9 ∧ 2*t+4*first ≤ u+4*second+6 := by
+    u+4*second≤2*t+4*first+9 ∧ 2*t+4*first≤u+4*second+6 := by
   obtain ⟨h₁,h₂⟩ := odd_time_window n hn
   obtain ⟨h₃,h₄⟩ := odd_time_window (2*n) (by omega)
   have hn₁ := time_identity n
@@ -4423,22 +4407,22 @@ theorem doubled_time_discrepancy (n:ℕ) (hn : 0<n) :
 theorem dyadic_discrepancy (e:ℕ) :
     let n := (2:ℕ)^e
     let second := σ n (β n)
-    dyadicOddTime (e+3)+4*second ≤ 2*dyadicOddTime (e+2)+4*F n+9 ∧
-    2*dyadicOddTime (e+2)+4*F n ≤ dyadicOddTime (e+3)+4*second+6 := by
+    D₇ (e+3)+4*second≤2*D₇ (e+2)+4*F n+9 ∧
+    2*D₇ (e+2)+4*F n≤D₇ (e+3)+4*second+6 := by
   have h := doubled_time_discrepancy (2^e) (by positivity)
-  unfold dyadicOddTime
+  unfold D₇
   rw [show (2:ℕ)^(e+2)=4*2^e by rw [pow_add]; ring,
     show (2:ℕ)^(e+3)=4*(2*2^e) by rw [pow_add]; ring]
   exact h
 
 /-- The first three signed doubling errors are exactly 203, 147, -234. -/
 theorem exact_first_drifts :
-    dyadicOddTime 16=2*dyadicOddTime 15+203 ∧ dyadicOddTime 17=2*dyadicOddTime 16+147 ∧
-    dyadicOddTime 18+234=2*dyadicOddTime 17 := by
+    D₇ 16=2*D₇ 15+203 ∧ D₇ 17=2*D₇ 16+147 ∧
+    D₇ 18+234=2*D₇ 17 := by
   obtain ⟨a,b,c,d⟩ := exact_odd_checkpoints
   omega
 
-private theorem combine_drift_groups (t : ℕ → ℕ)
+private lemma combine_drift_groups (t : ℕ → ℕ)
     (initial : t 16=2*t 15+203 ∧ t 17=2*t 16+147 ∧ t 18+234=2*t 17)
     (later : ∀ b r : ℕ, 1≤b → r<3 → let e := 13+3*b+r
       t (e+3)≤2*t (e+2)+512*4^b) :
@@ -4459,19 +4443,19 @@ private theorem combine_drift_groups (t : ℕ → ℕ)
 
 theorem density_of_half_deficits
     (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
-      4*F n+9 ≤ 4*σ n (β n)+512*4^b) : Collatz.S.S0102 := by
+      4*F n+9≤4*σ n (β n)+512*4^b) : S0102 := by
   apply density_of_dyadic_drift
-  apply combine_drift_groups dyadicOddTime exact_first_drifts
+  apply combine_drift_groups D₇ exact_first_drifts
   intro b r hb hr
   let e := 13+3*b+r
   let n := (2:ℕ)^e
-  have combine (u t f s z:ℕ) (ha : u+4*s ≤ 2*t+4*f+9) (hb : 4*f+9 ≤ 4*s+z) :
-      u ≤ 2*t+z := by omega
-  exact combine (dyadicOddTime (e+3)) (dyadicOddTime (e+2)) (F n)
+  have combine (u t f s z:ℕ) (ha : u+4*s≤2*t+4*f+9) (hb : 4*f+9≤4*s+z) :
+      u≤2*t+z := by omega
+  exact combine (D₇ (e+3)) (D₇ (e+2)) (F n)
     (σ n (β n)) (512*4^b) (dyadic_discrepancy e).1 (h b r hb hr)
 
-private theorem short_train (n a:ℕ) :
-    δ^[n] (2^(n+1)*a) = 2*(P₇)^[n] a ∧
+private lemma short_train (n a:ℕ) :
+    δ^[n] (2^(n+1)*a)=2*(P₇)^[n] a ∧
     σ n (2^(n+1)*a)=n := by
   induction n generalizing a with
   | zero => simp [digitShorts]
@@ -4479,25 +4463,25 @@ private theorem short_train (n a:ℕ) :
     have hshift : (2:ℕ)^(n+1+1)*a=4*(2^n*a) := by ring
     have hstep : δ (4*(2^n*a))=2^(n+1)*P₇ a := by
       rw [digitStep,ite_eq_left (by omega),show 4*(2^n*a)/4=2^n*a by omega,
-        clMul_pow_two,pow_succ',Nat.mul_assoc]
-    rw [hshift,iterate_succ_apply,digitShorts,hstep,ite_eq_left (by omega),
-      (ih (P₇ a)).1,(ih (P₇ a)).2,iterate_succ_apply]
+        clMul_pow_two,pow_succ',mul_assoc]
+    rw [hshift,iter_succ,digitShorts,hstep,ite_eq_left (by omega),
+      (ih (P₇ a)).1,(ih (P₇ a)).2,iter_succ]
     omega
 
-private theorem long_shadow_two (n a:ℕ) :
+private lemma long_shadow_two (n a:ℕ) :
     let z := 2 ^^^ (2^(2*n+1)*a)
     σ n z=0 ∧ δ^[n] z=2 ^^^ (2*(P₇)^[n] a) := by
   have ht (m:ℕ) : δ^[m] 2=2 := by
     induction m with
     | zero => rfl
-    | succ m ih => rw [iterate_succ_apply',ih]; decide +kernel
+    | succ m ih => rw [iter_succ',ih]; decide +kernel
   have hc (m:ℕ) : σ m 2=0 := by
     induction m with
     | zero => rfl
-    | succ m ih => simpa only [digitShorts,show (2:ℕ)%4 ≠ 0 by decide,
-        ↓reduceIte,Nat.zero_add,show δ 2=2 by decide +kernel] using ih
+    | succ m ih => simpa only [digitShorts,show (2:ℕ)%4≠0 by decide,
+        ↓reduceIte,zero_add,show δ 2=2 by decide +kernel] using ih
   have hbits := shorts_cost n 2
-  rw [hc,Nat.zero_add] at hbits
+  rw [hc,zero_add] at hbits
   have he := digit_tail_transport n 2 1 a (by decide)
   rw [hbits,ht] at he
   exact ⟨(shorts_mod (k:=2*n) le_rfl
@@ -4512,7 +4496,7 @@ theorem three_bit_extremal (e:ℕ) :
   let q := (2:ℕ)^e
   let a := (P₇)^[q] 1
   have hq : 0<q := by dsimp [q]; positivity
-  have ha : a=1 ^^^ 2^q ^^^ 2^(2*q) := by simp only [a,q,P_iter_pow_two,Nat.mul_one]
+  have ha : a=1 ^^^ 2^q ^^^ 2^(2*q) := by simp only [a,q,P_iter_pow_two,mul_one]
   dsimp only
   rw [← show (P₇)^[2^e] 1=1 ^^^ 2^(2^e) ^^^ 2^(2*2^e) by exact ha]
   obtain ⟨ht,hc⟩ := short_train q a
@@ -4520,9 +4504,9 @@ theorem three_bit_extremal (e:ℕ) :
   have hp : 2^(e+1)=2*q := pow_succ' 2 e
   have he : 2*(P₇)^[q] a=2 ^^^ (2^(2*q+1)*b) := by
     dsimp only [a,b]
-    rw [← iterate_add_apply,show q+q=2^(e+1) by omega,P_iter_pow_two,hp]
+    rw [← iter_add,show q+q=2^(e+1) by omega,P_iter_pow_two,hp]
     rw [pow_mul_xor (2*q+1) 1 (2^(2*q))]
-    simp only [Nat.mul_one,two_mul_xor,pow_succ' 2 (2*q)]
+    simp only [mul_one,two_mul_xor,pow_succ' 2 (2*q)]
     rw [show 2*(2*q)=2*q+2*q by omega,pow_add]; ac_rfl
   have hlong := long_shadow_two q b
   have hb : b%2=1 := by
@@ -4532,7 +4516,7 @@ theorem three_bit_extremal (e:ℕ) :
     rw [mod_two_xor,hp',ite_eq_right (by omega)]
   have hpar := P_iter_parity q b
   have hlast : (2 ^^^ (2*(P₇)^[q] b))%4=0 := by
-    rw [show (4:ℕ)=2^2 by decide,xor_mod_two_pow]
+    rw [show (4:ℕ)=2^2 by decide,xor_mod]
     have hh : 2*(P₇)^[q] b%2^2=2 := by omega
     rw [hh]; decide
   change σ q (2^(q+1)*a)=q ∧ _
@@ -4540,37 +4524,37 @@ theorem three_bit_extremal (e:ℕ) :
   · change σ q (δ^[q] (2^(q+1)*a))=0
     rw [ht,he]; exact hlong.1
   · change (δ^[2*q] (2^(q+1)*a))%4=0
-    rw [show 2*q=q+q by omega,iterate_add_apply,ht,he,hlong.2]; exact hlast
+    rw [show 2*q=q+q by omega,iter_add,ht,he,hlong.2]; exact hlast
 
 /-- Warm up a single monomial. -/
 def paddedWord (q:ℕ) := δ^[q] (2^(q+2))
 
-private theorem paddedWord_pow (e:ℕ) : let q := (2:ℕ)^e
-    paddedWord q = 4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) := by
+private lemma paddedWord_pow (e:ℕ) : let q := (2:ℕ)^e
+    paddedWord q=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) := by
   let q := (2:ℕ)^e
   have ht := (short_train q 2).1
   rw [← pow_succ] at ht
   have h (k:ℕ) : 2*(2^k*2)=2^(k+2) := by rw [pow_add]; ring
-  rw [show (P₇)^[q] 2 = 2 ^^^ 2^q*2 ^^^ 2^(2*q)*2 by exact P_iter_pow_two e 2,
+  rw [show (P₇)^[q] 2=2 ^^^ 2^q*2 ^^^ 2^(2*q)*2 by exact P_iter_pow_two e 2,
     two_mul_xor,two_mul_xor,h,h] at ht
   exact ht
 
-private theorem two_bit_trace {n a b p t:ℕ} (ht : 0<t) (hd : a ^^^ b=2^p ^^^ 2^(p+t)) :
-    (∀ j≤n, (δ^[j] a)%4=(δ^[j] b)%4) ↔ bitsUsed n a+2≤p := by
-  let k := bitsUsed n a+2
+private lemma two_bit_trace {n a b p t:ℕ} (ht : 0<t) (hd : a ^^^ b=2^p ^^^ 2^(p+t)) :
+    (∀ j≤n,(δ^[j] a)%4=(δ^[j] b)%4) ↔ μ n a+2≤p := by
+  let k := μ n a+2
   rw [digit_prefix_iff,← low_bits_eq,hd]
   change (2^k ∣ (2^p ^^^ 2^(p+t))) ↔ k≤p
   constructor
   · intro hh
     by_contra! hlt
-    have hc := (Nat.pow_dvd_pow 2 (show p+1≤k by omega)).trans hh
-    rw [dvd_iff_mod_eq_zero,xor_mod_two_pow,
-      Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 (show p+1≤p+t by omega)),xor_zero,
+    have hc := (pow_dvd 2 (show p+1≤k by omega)).trans hh
+    rw [dvd_mod,xor_mod,
+      Nat.mod_eq_zero_of_dvd (pow_dvd 2 (show p+1≤p+t by omega)),xor_zero,
       mod_eq_of_lt (Nat.pow_lt_pow_right (by decide : 1<2) (Nat.lt_succ_self p))] at hc
     exact (Nat.ne_of_gt (by positivity)) hc
   · intro hk
-    rw [dvd_iff_mod_eq_zero,xor_mod_two_pow,Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 hk),
-      Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 (show k≤p+t by omega)),xor_zero]
+    rw [dvd_mod,xor_mod,Nat.mod_eq_zero_of_dvd (pow_dvd 2 hk),
+      Nat.mod_eq_zero_of_dvd (pow_dvd 2 (show k≤p+t by omega)),xor_zero]
 
 /-- Warmup lengths q and 2q test consumption of at most q bits. -/
 theorem paired_monomial_trace (e n:ℕ) : let q := (2:ℕ)^e
@@ -4590,24 +4574,24 @@ theorem paired_monomial_trace (e n:ℕ) : let q := (2:ℕ)^e
     congr 2
     omega
   have du : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
-    rw [hu,xor_assoc,← xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
       show 2*q+2=q+2+q by omega]
   have dv : 4 ^^^ v=2^(2*q+2) ^^^ 2^(2*q+2+2*q) := by
-    rw [hv',xor_assoc,← xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+    rw [hv',xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
       show 4*q+2=2*q+2+2*q by omega]
   have dvu : v ^^^ u=2^(q+2) ^^^ 2^(q+2+3*q) := by
     rw [hu,hv',show q+2+3*q=4*q+2 by omega]
     calc
-      _ = ((4 ^^^ 4) ^^^ (2^(2*q+2) ^^^ 2^(2*q+2))) ^^^ (2^(q+2) ^^^ 2^(4*q+2)) := by ac_rfl
-      _ = _ := by simp only [S0018Aux.xor_self,zero_xor]
+      _=((4 ^^^ 4) ^^^ (2^(2*q+2) ^^^ 2^(2*q+2))) ^^^ (2^(q+2) ^^^ 2^(4*q+2)) := by ac_rfl
+      _=_ := by simp only [xor_self₇,zero_xor]
   have a := two_bit_trace (n:=n) hq du
   have b := two_bit_trace (n:=n) (by omega : 0<2*q) dv
   have c := two_bit_trace (n:=n) (by omega : 0<3*q) dvu
   have d := two_bit_trace (n:=n) (by omega : 0<2*q)
-    (show v ^^^ 4=2^(2*q+2) ^^^ 2^(2*q+2+2*q) by rw [S0018Aux.xor_comm v 4]; exact dv)
+    (show v ^^^ 4=2^(2*q+2) ^^^ 2^(2*q+2+2*q) by rw [xor_comm₇ v 4]; exact dv)
   have hc := bitsUsed_orbit n 0
-  change bitsUsed n 4+F (0+n)=2*n+0 at hc
-  rw [Nat.zero_add,Nat.add_zero] at hc
+  change μ n 4+F (0+n)=2*n+0 at hc
+  rw [zero_add,add_zero] at hc
   change (∀ j≤n, (δ^[j] u)%4=(δ^[j] v)%4) ↔ _
   constructor
   · intro h
@@ -4624,7 +4608,7 @@ theorem paired_monomial_trace (e n:ℕ) : let q := (2:ℕ)^e
 theorem density_of_paired_monomials
     (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
       ∀ j≤19*t, (δ^[j] (paddedWord (32*t)))%4 =
-        (δ^[j] (paddedWord (64*t)))%4) : Collatz.S.S0102 := by
+        (δ^[j] (paddedWord (64*t)))%4) : S0102 := by
   obtain ⟨E,hE⟩ := h
   have checkpoint (e:ℕ) (he : E≤e) : 6*2^e≤F (19*2^e) := by
     let t := (2:ℕ)^e
@@ -4640,7 +4624,7 @@ theorem density_of_paired_monomials
   let e := log 2 (i/19)
   have ha : 0<(2:ℕ)^M := by positivity
   have lo : 2^e ≤ i/19 := pow_log_le_self _ (by omega)
-  have up : i/19<2^(e+1) := lt_pow_succ_log_self (by decide) _
+  have up : i/19<2^(e+1) := lt_pow_log (by decide) _
   have hge : M≤e := by
     by_contra! hh
     have := pow2_mono (show e+1≤M by omega)
@@ -4656,24 +4640,24 @@ private def nineteenCount (e:ℕ) : ℕ :=
   let (w,y) := dyadicBlocks (e+1) v
   x+y+(dyadicBlocks e w).2
 
-private theorem nineteenCount_spec (e:ℕ) : nineteenCount e=F (19*2^e) := by
+private lemma nineteenCount_spec (e:ℕ) : nineteenCount e=F (19*2^e) := by
   let t := (2:ℕ)^e
   have hs (m:ℕ) : σ m 4=F m := by
     have h := shorts_from_71 m 0
     simpa only [show β 0=4 by decide,show F 0=0 by rfl,
-      Nat.zero_add,Nat.add_zero] using h
+      zero_add,add_zero] using h
   rw [← hs]
   simp only [nineteenCount,dyadicBlocks_spec]
   rw [show (2:ℕ)^(e+4)=16*t by dsimp [t]; rw [pow_add]; ring,
     show (2:ℕ)^(e+1)=2*t by exact pow_succ' 2 e]
   rw [show 19*2^e=(16*t+2*t)+t by dsimp [t]; ring,digitShorts_add,digitShorts_add]
-  rw [Nat.add_comm (16*t) (2*t),iterate_add_apply]
+  rw [add_comm (16*t) (2*t),iter_add]
 
 set_option maxRecDepth 2048 in
-private theorem early_nineteen : ∀ e : Fin 12, 6*2^e.val≤nineteenCount e.val := by decide +kernel
+private lemma early_nineteen : ∀ e : Fin 12, 6*2^e.val≤nineteenCount e.val := by decide +kernel
 
 set_option maxRecDepth 2048 in
-private theorem nineteen_twelve : nineteenCount 12=25750 := by decide +kernel
+private lemma nineteen_twelve : nineteenCount 12=25750 := by decide +kernel
 
 theorem initial_monomial_agreements (e:ℕ) (he : e≤12) : let t := (2:ℕ)^e
     ∀ j≤19*t, (δ^[j] (paddedWord (32*t)))%4=(δ^[j] (paddedWord (64*t)))%4 := by
@@ -4689,7 +4673,7 @@ theorem initial_monomial_agreements (e:ℕ) (he : e≤12) : let t := (2:ℕ)^e
     show 2*(32*t)=64*t by omega] at hs
   exact hs.mpr (by change 6*t≤F (19*t) at hn; omega)
 
-private theorem padded_height (q:ℕ) :
+private lemma padded_height (q:ℕ) :
     0<paddedWord q ∧ log 2 (paddedWord q)=2*q+2 := by
   let z := (2:ℕ)^(q+2)
   have hs := (short_train q 2).2
@@ -4697,7 +4681,7 @@ private theorem padded_height (q:ℕ) :
   change σ q z=q at hs
   have cost := shorts_cost q z
   have hstart := height_and_cost q z (by dsimp [z]; positivity)
-  change 0<paddedWord q ∧ log 2 (paddedWord q)+bitsUsed q z=log 2 z+2*q at hstart
+  change 0<paddedWord q ∧ log 2 (paddedWord q)+μ q z=log 2 z+2*q at hstart
   have hz : log 2 z=q+2 := Nat.log_eq_of_pow_le_of_lt_pow le_rfl
     (Nat.pow_lt_pow_right (by decide : 1<2) (Nat.lt_succ_self _))
   exact ⟨hstart.1,by omega⟩
@@ -4712,19 +4696,19 @@ theorem monomial_endpoint (e n:ℕ) : let q := (2:ℕ)^e
   have hu := paddedWord_pow e
   change u=4 ^^^ 2^(q+2) ^^^ 2^(2*q+2) at hu
   have hd : 4 ^^^ u=2^(q+2) ^^^ 2^(q+2+q) := by
-    rw [hu,xor_assoc,← xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
       show 2*q+2=q+2+q by omega]
   have h₄ := two_bit_trace (n:=n) hq hd
   have hu₄ := two_bit_trace (n:=n) hq
-    (show u ^^^ 4=2^(q+2) ^^^ 2^(q+2+q) by rw [S0018Aux.xor_comm u 4]; exact hd)
+    (show u ^^^ 4=2^(q+2) ^^^ 2^(q+2+q) by rw [xor_comm₇ u 4]; exact hd)
   obtain ⟨hpos,hdeg⟩ := padded_height q
   change log 2 u=2*q+2 at hdeg
   have hfinish := height_and_cost n u hpos
   have hc := bitsUsed_orbit n 0
-  change bitsUsed n 4+F (0+n)=2*n+0 at hc
-  rw [Nat.zero_add,Nat.add_zero] at hc
+  change μ n 4+F (0+n)=2*n+0 at hc
+  rw [zero_add,add_zero] at hc
   change 2*n≤q+F n ↔ 2^(2*n+q+2)≤δ^[q+n] z
-  rw [Nat.add_comm q n,iterate_add_apply]
+  rw [add_comm q n,iter_add]
   change _ ↔ 2^(2*n+q+2)≤δ^[n] u
   rw [← le_log_iff_pow_le (by decide) hfinish.1.ne']
   constructor
@@ -4737,7 +4721,7 @@ theorem monomial_endpoint (e n:ℕ) : let q := (2:ℕ)^e
     have := h₄.mp (fun j hj => (ha j hj).symm)
     omega
 
-private theorem monomial_at_scale (e:ℕ) : let t := (2:ℕ)^e
+private lemma monomial_at_scale (e:ℕ) : let t := (2:ℕ)^e
     (∀ j≤19*t, (δ^[j] (paddedWord (32*t)))%4=(δ^[j] (paddedWord (64*t)))%4) ↔
       2^(70*t+2)≤δ^[51*t] (2^(32*t+2)) := by
   let t := (2:ℕ)^e
@@ -4751,7 +4735,7 @@ private theorem monomial_at_scale (e:ℕ) : let t := (2:ℕ)^e
 
 theorem density_of_monomial_endpoints
     (h : ∃ E : ℕ, ∀ e≥E, let t := (2:ℕ)^e
-      2^(70*t+2)≤δ^[51*t] (2^(32*t+2))) : Collatz.S.S0102 := by
+      2^(70*t+2)≤δ^[51*t] (2^(32*t+2))) : S0102 := by
   obtain ⟨E,hE⟩ := h
   exact density_of_paired_monomials ⟨E,fun e he => (monomial_at_scale e).mpr (hE e he)⟩
 
@@ -4770,27 +4754,27 @@ theorem monomialHeight_eq (e:ℕ) : let n := (2:ℕ)^e
   dsimp only at hu
   rw [show (2:ℕ)^(e+1)=2*n by exact pow_succ' 2 e] at hu
   have hc := shorts_cost n 4
-  have hd : 4 ^^^ u = 2^(2*n+2) ^^^ 2^(2*n+2+2*n) := by
+  have hd : 4 ^^^ u=2^(2*n+2) ^^^ 2^(2*n+2+2*n) := by
     dsimp only [u]
-    rw [hu,xor_assoc,← xor_assoc 4 4,S0018Aux.xor_self,zero_xor,
+    rw [hu,xor_assoc,← xor_assoc 4 4,xor_self₇,zero_xor,
       show 2*(2*n)+2=2*n+2+2*n by omega]
   have hist := (two_bit_trace (n:=n) (by dsimp [n]; positivity : 0<2*n) hd).mpr (by omega)
   have hs := shorts_of_history n 4 u (fun j hj => hist j hj.le)
   have h₀ := shorts_from_71 n 0
   change σ n 4+0=F (0+n) at h₀
-  rw [Nat.add_zero,Nat.zero_add] at h₀
+  rw [add_zero,zero_add] at h₀
   obtain ⟨hp,hdegree⟩ := padded_height (2*n)
   change log 2 u=2*(2*n)+2 at hdegree
   have hh := (height_and_cost n u hp).2
   have hcost := shorts_cost n u
   change monomialHeight n=_
-  rw [monomialHeight,show 3*n=n+2*n by omega,iterate_add_apply]
+  rw [monomialHeight,show 3*n=n+2*n by omega,iter_add]
   change log 2 (δ^[n] u)=4*n+2+F n
   omega
 
 theorem density_of_monomial_doublings
     (h : ∀ b r : ℕ, 1≤b → r<3 → let n := (2:ℕ)^(13+3*b+r)
-      8*monomialHeight n+1≤4*monomialHeight (2*n)+512*4^b) : Collatz.S.S0102 := by
+      8*monomialHeight n+1≤4*monomialHeight (2*n)+512*4^b) : S0102 := by
   apply density_of_half_deficits
   intro b r hb hr
   let e := 13+3*b+r
@@ -4818,30 +4802,30 @@ def squareBits (v:ℕ) : ℕ :=
 termination_by v
 decreasing_by omega
 
-private theorem squareBits_eq (v:ℕ) : squareBits v=v%2 ^^^ (4*squareBits (v/2)) := by
+private lemma squareBits_eq (v:ℕ) : squareBits v=v%2 ^^^ (4*squareBits (v/2)) := by
   by_cases hv : v=0
   · subst v; simp [squareBits]
   · conv_lhs => unfold squareBits
     rw [ite_eq_right hv]
 
-private theorem squareBits_xor (a b:ℕ) : squareBits (a ^^^ b)=squareBits a ^^^ squareBits b := by
+private lemma squareBits_xor (a b:ℕ) : squareBits (a ^^^ b)=squareBits a ^^^ squareBits b := by
   induction s : a+b using Nat.strong_induction_on generalizing a b with
   | ind s ih =>
     by_cases h : a=0 ∧ b=0
     · obtain ⟨rfl,rfl⟩ := h; decide +kernel
     rw [squareBits_eq (a ^^^ b), squareBits_eq a, squareBits_eq b,div_two_xor,
       ih (a/2+b/2) (by omega) (a/2) (b/2) rfl,four_mul_xor]
-    rw [show (a ^^^ b)%2=a%2 ^^^ (b%2) by change (a ^^^ b)%2^1=a%2^1 ^^^ (b%2^1); exact xor_mod_two_pow,xor_four]
+    rw [show (a ^^^ b)%2=a%2 ^^^ (b%2) by change (a ^^^ b)%2^1=a%2^1 ^^^ (b%2^1); exact xor_mod,xor_four]
 
-private theorem squareBits_shift (k v:ℕ) : squareBits (2^k*v)=2^(2*k)*squareBits v := by
+private lemma squareBits_shift (k v:ℕ) : squareBits (2^k*v)=2^(2*k)*squareBits v := by
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [pow_succ' 2 k,Nat.mul_assoc,squareBits_eq (2*(2^k*v)),show 2*(2^k*v)%2=0 by omega,
+    rw [pow_succ' 2 k,mul_assoc,squareBits_eq (2*(2^k*v)),show 2*(2^k*v)%2=0 by omega,
       show 2*(2^k*v)/2=2^k*v by omega,zero_xor,ih,show 2*(k+1)=2+2*k by omega,pow_add]
     ring
 
-private theorem squareBits_seven (v:ℕ) : squareBits (P₇ v)=(P₇)^[2] (squareBits v) := by
+private lemma squareBits_seven (v:ℕ) : squareBits (P₇ v)=(P₇)^[2] (squareBits v) := by
   rw [clMul_seven,squareBits_xor,squareBits_xor,
     show (P₇)^[2] (squareBits v)=squareBits v ^^^ 4*squareBits v ^^^ 16*squareBits v from P_iter_pow_two 1 _,
     show squareBits (2*v)=4*squareBits v from squareBits_shift 1 v,
@@ -4849,11 +4833,11 @@ private theorem squareBits_seven (v:ℕ) : squareBits (P₇ v)=(P₇)^[2] (squar
 
 private def sqAdjust (r z:ℕ) := if r%4=2 then 2*z ^^^ 3 else z
 
-private theorem sqAdjust_tail (r z k a:ℕ) :
+private lemma sqAdjust_tail (r z k a:ℕ) :
     sqAdjust r (z ^^^ (2^k*a))=sqAdjust r z ^^^
       (2^(k+(if r%4=2 then 1 else 0))*a) := by
   by_cases h : r%4=2
-  · simp only [sqAdjust,h,↓reduceIte,two_mul_xor,pow_succ',Nat.mul_assoc]
+  · simp only [sqAdjust,h,↓reduceIte,two_mul_xor,pow_succ',mul_assoc]
     ac_rfl
   · simp [sqAdjust,h]
 
@@ -4864,16 +4848,16 @@ theorem squareBits_two_steps (v:ℕ) : δ^[2] (squareBits v)=
   let a := v/8
   have hv : r ^^^ (2^3*a)=v := split_low_bits v 3
   have localCase : ∀ d : Fin 8, δ^[2] (squareBits d.val)=
-        sqAdjust d.val (squareBits (δ d.val)) ∧ bitsUsed 1 d.val≤2 ∧
-        bitsUsed 2 (squareBits d.val)+(2*(3-bitsUsed 1 d.val)+(if d.val%4=2 then 1 else 0))=6 := by
+        sqAdjust d.val (squareBits (δ d.val)) ∧ μ 1 d.val≤2 ∧
+        μ 2 (squareBits d.val)+(2*(3-μ 1 d.val)+(if d.val%4=2 then 1 else 0))=6 := by
     decide +kernel
   obtain ⟨hl,hb,hw⟩ := localCase ⟨r,mod_lt v (by decide)⟩
-  let k := 3-bitsUsed 1 r
+  let k := 3-μ 1 r
   let s := 2*k+(if r%4=2 then 1 else 0)
-  change bitsUsed 1 r≤2 at hb
-  change bitsUsed 2 (squareBits r)+s=6 at hw
+  change μ 1 r≤2 at hb
+  change μ 2 (squareBits r)+s=6 at hw
   change δ^[2] (squareBits r)=sqAdjust r (squareBits (δ r)) at hl
-  have hk : bitsUsed 1 r+k=3 := by dsimp [k]; omega
+  have hk : μ 1 r+k=3 := by dsimp [k]; omega
   have hs := digit_tail_transport 1 r k a (by dsimp [k]; omega)
   rw [hk,hv] at hs
   change δ v=δ r ^^^ (2^k*P₇ a) at hs
@@ -4890,10 +4874,10 @@ theorem squareBits_two_steps (v:ℕ) : δ^[2] (squareBits v)=
 
 /-! Three quiet columns preserve a nonzero triple, preventing a long four-column overlap. -/
 
-private theorem quiet_preserves_triple (v:ℕ) (hn : v%8 ≠ 0)
-    (h : ∀ d < 3, (v >>> d)%4 ≠ 3) : Λ v%8 ≠ 0 := by
-  have localRule : ∀ a : Fin 32, a.val%8 ≠ 0 →
-      (∀ d : Fin 3, (a.val >>> d.val)%4 ≠ 3) → Λ a.val%8 ≠ 0 := by
+private lemma quiet_preserves_triple (v:ℕ) (hn : v%8≠0)
+    (h : ∀ d<3, (v >>> d)%4≠3) : Λ v%8≠0 := by
+  have localRule : ∀ a : Fin 32, a.val%8≠0 →
+      (∀ d : Fin 3, (a.val >>> d.val)%4≠3) → Λ a.val%8≠0 := by
     decide +kernel
   rw [← low_linear_five]
   apply localRule ⟨v%32,mod_lt _ (by decide)⟩ (by dsimp only; omega)
@@ -4902,33 +4886,33 @@ private theorem quiet_preserves_triple (v:ℕ) (hn : v%8 ≠ 0)
   rw [low_shift_five _ _ (by have := d.isLt; omega)]
   exact h _ d.isLt
 
-private theorem triple_at_entry (v:ℕ) (h : (v >>> 2)%8=7) :
-    v%8 ≠ 0 ∧ Λ v%8 ≠ 0 := by
+private lemma triple_at_entry (v:ℕ) (h : (v >>> 2)%8=7) :
+    v%8≠0 ∧ Λ v%8≠0 := by
   have localRule : ∀ a : Fin 32, (a.val >>> 2)%8=7 →
-      a.val%8 ≠ 0 ∧ Λ a.val%8 ≠ 0 := by decide +kernel
+      a.val%8≠0 ∧ Λ a.val%8≠0 := by decide +kernel
   rw [← low_linear_five,show v%8=v%32%8 by omega]
   apply localRule ⟨v%32,mod_lt _ (by decide)⟩
-  simp only [shiftRight_eq_div_pow,Nat.reducePow] at h ⊢
+  simp only [shr_div,Nat.reducePow] at h ⊢
   omega
 
-private theorem phase_projection (k d e:ℕ) (hw : k+1+d+2≤2^e) :
-    (Λ^[(d+1)*2^e+τ k-τ (k+1+d)] (hitWord (k+1+d)).val) >>> d =
-      2*(hitWord k).val+1 := by
+private lemma phase_projection (k d e:ℕ) (hw : k+1+d+2≤2^e) :
+    (Λ^[(d+1)*2^e+τ k-τ (k+1+d)] (H₇ (k+1+d)).val) >>> d =
+      2*(H₇ k).val+1 := by
   have hb := period_bound k (d+1) e (by omega)
   rw [show k+(d+1)=k+1+d by omega] at hb
   have hl := hitTime_strict.monotone (show k≤k+1+d by omega)
   have ha := ((deep_mark_iff k _).mp rfl).1
-  have hsmall : 2*(hitWord k).val+1 < 2^((k+2)+1) := by rw [pow_succ']; omega
+  have hsmall : 2*(H₇ k).val+1<2^((k+2)+1) := by rw [pow_succ']; omega
   have hp := hsmall.trans_le (pow2_mono
-    (show k+2+1 ≤ 2^e by omega))
-  rw [iter_shift,project_hit,← iterate_add_apply,
+    (show k+2+1≤2^e by omega))
+  rw [iter_shift,project_hit,← iter_add,
     show (d+1)*2^e+τ k-τ (k+1+d)+(τ (k+1+d)-τ k) =
       (d+1)*2^e+0 by omega,period_mul_add hp]
   rfl
 
-private theorem failed_phase (s e n p d j:ℕ) (hpd : p+d=n) (hw : s+(n+1)+2≤2^e)
-    (hj : 0<j) (hlen : n*2^e+j < τ (s+(n+1))-τ s) :
-    ((Λ^[(n+1)*2^e+τ s-τ (s+(n+1))+j] (hitWord (s+(n+1))).val) >>> d)%4 ≠ 3 := by
+private lemma failed_phase (s e n p d j:ℕ) (hpd : p+d=n) (hw : s+(n+1)+2≤2^e)
+    (hj : 0<j) (hlen : n*2^e+j<τ (s+(n+1))-τ s) :
+    ((Λ^[(n+1)*2^e+τ s-τ (s+(n+1))+j] (H₇ (s+(n+1))).val) >>> d)%4≠3 := by
   let q := (2:ℕ)^e
   let k := s+p
   have hstart := period_bound s p e (by omega)
@@ -4936,81 +4920,81 @@ private theorem failed_phase (s e n p d j:ℕ) (hpd : p+d=n) (hw : s+(n+1)+2≤2
   have hall := period_bound s (n+1) e (by omega)
   have hind : k+1+d=s+(n+1) := by dsimp only [k]; omega
   rw [hind] at hend
-  have hkg : τ (k+1) = τ k+markGap (hitWord k) := rfl
-  have hpq : p*q+d*q=n*q := by rw [← Nat.add_mul,hpd]
-  change τ k ≤ τ s+p*q at hstart
-  change τ (s+(n+1)) ≤ τ (k+1)+d*q at hend
-  change τ (s+(n+1)) ≤ τ s+(n+1)*q at hall
+  have hkg : τ (k+1)=τ k+markGap (H₇ k) := rfl
+  have hpq : p*q+d*q=n*q := by rw [← add_mul,hpd]
+  change τ k≤τ s+p*q at hstart
+  change τ (s+(n+1))≤τ (k+1)+d*q at hend
+  change τ (s+(n+1))≤τ s+(n+1)*q at hall
   rw [Nat.succ_mul n q] at hall
-  change n*q+j < _ at hlen
+  change n*q+j<_ at hlen
   let phase := τ s+p*q-τ k+j
-  have ph : 0<phase ∧ phase<markGap (hitWord k) := by dsimp only [phase]; omega
+  have ph : 0<phase ∧ phase<markGap (H₇ k) := by dsimp only [phase]; omega
   have proj := phase_projection k d e (by omega)
   rw [hind] at proj
   have hb := period_bound k (d+1) e (by omega)
   rw [show k+(d+1)=s+(n+1) by omega,Nat.succ_mul] at hb
-  change τ (s+(n+1)) ≤ τ k+(d*q+q) at hb
-  change ((Λ^[(n+1)*q+τ s-τ (s+(n+1))+j] _ ) >>> d)%4 ≠ 3
+  change τ (s+(n+1))≤τ k+(d*q+q) at hb
+  change ((Λ^[(n+1)*q+τ s-τ (s+(n+1))+j] _ ) >>> d)%4≠3
   rw [show (n+1)*q+τ s-τ (s+(n+1))+j =
       phase+((d+1)*2^e+τ k-τ (s+(n+1))) by
         change _=phase+((d+1)*q+τ k-τ (s+(n+1)))
         rw [Nat.succ_mul d q,Nat.succ_mul n q]; dsimp only [phase]; omega,
-    iterate_add_apply,iter_shift,proj]
+    iter_add,iter_shift,proj]
   exact before_mark ph.1 ph.2
 
-private theorem nonzero_three_strip (s e j:ℕ) (hw : s+5≤2^e)
-    (hlen : 2*2^e+j < τ (s+3)-τ s) :
-    (Λ^[3*2^e+τ s-τ (s+3)+j] (hitWord (s+3)).val)%8 ≠ 0 := by
-  let u := Λ^[3*2^e+τ s-τ (s+3)] (hitWord (s+3)).val
-  have hp : u >>> 2 = 2*(hitWord s).val+1 := phase_projection s 2 e hw
-  have he := triple_at_entry u (by rw [hp]; have := (hitWord s).property; omega)
+private lemma nonzero_three_strip (s e j:ℕ) (hw : s+5≤2^e)
+    (hlen : 2*2^e+j<τ (s+3)-τ s) :
+    (Λ^[3*2^e+τ s-τ (s+3)+j] (H₇ (s+3)).val)%8≠0 := by
+  let u := Λ^[3*2^e+τ s-τ (s+3)] (H₇ (s+3)).val
+  have hp : u >>> 2=2*(H₇ s).val+1 := phase_projection s 2 e hw
+  have he := triple_at_entry u (by rw [hp]; have := (H₇ s).property; omega)
   induction j with
   | zero => exact he.1
   | succ j ih =>
-    rw [← Nat.add_assoc,iterate_succ_apply']
+    rw [← add_assoc,iter_succ']
     rcases j with _ | j
     · exact he.2
     · apply quiet_preserves_triple _ (ih (by omega))
       intro d hd
       exact failed_phase s e 2 (2-d) d (j+1) (by omega) hw (by omega)
-        (by change 2*2^e+(j+1) < τ (s+3)-τ s; omega)
+        (by change 2*2^e+(j+1)<τ (s+3)-τ s; omega)
 
-theorem four_wait_three_periods (r e:ℕ) (hw : r+6 ≤ 2^e) :
-    τ (r+4) ≤ τ r+3*2^e+2 := by
+theorem four_wait_three_periods (r e:ℕ) (hw : r+6≤2^e) :
+    τ (r+4)≤τ r+3*2^e+2 := by
   by_contra! h
   let q := (2:ℕ)^e
   let a := q+τ r-τ (r+1)
-  let v := Λ^[4*q+τ r-τ (r+4)] (hitWord (r+4)).val
+  let v := Λ^[4*q+τ r-τ (r+4)] (H₇ (r+4)).val
   have h₁ := period_bound r 1 e (by omega)
   have h₃ := period_bound (r+1) 3 e (by omega)
-  change τ (r+1) ≤ τ r+1*q at h₁
-  change τ (r+4) ≤ τ (r+1)+3*q at h₃
-  change τ r+3*q+2 < τ (r+4) at h
-  have hv : v%8 ≠ 0 := by
-    have ha : 2*q+a < τ (r+4)-τ (r+1) := by dsimp [a]; omega
+  change τ (r+1)≤τ r+1*q at h₁
+  change τ (r+4)≤τ (r+1)+3*q at h₃
+  change τ r+3*q+2<τ (r+4) at h
+  have hv : v%8≠0 := by
+    have ha : 2*q+a<τ (r+4)-τ (r+1) := by dsimp [a]; omega
     have hn := nonzero_three_strip (r+1) e a hw ha
-    change (Λ^[3*q+τ (r+1)-τ (r+4)+a] (hitWord (r+4)).val)%8 ≠ 0 at hn
+    change (Λ^[3*q+τ (r+1)-τ (r+4)+a] (H₇ (r+4)).val)%8≠0 at hn
     rw [show 3*q+τ (r+1)-τ (r+4)+a=4*q+τ r-τ (r+4) by
       dsimp [a]; omega] at hn
     exact hn
   have hquiet (j:ℕ) (hj : j≤1) : fourQuiet (Λ^[j] (Λ v)) := by
     intro d hd
     dsimp only [v]
-    rw [← iterate_succ_apply' Λ (4*q+τ r-τ (r+4)),
-      ← iterate_add_apply,Nat.add_comm j]
-    rw [Nat.add_assoc _ 1 j]
+    rw [← iter_succ' Λ (4*q+τ r-τ (r+4)),
+      ← iter_add,add_comm j]
+    rw [add_assoc _ 1 j]
     exact failed_phase r e 3 (3-d) d (1+j) (by omega) hw (by omega)
-      (by change 3*q+(1+j) < τ (r+4)-τ r; omega)
-  have hp : v >>> 3=2*(hitWord r).val+1 := phase_projection r 3 e hw
+      (by change 3*q+(1+j)<τ (r+4)-τ r; omega)
+  have hp : v >>> 3=2*(H₇ r).val+1 := phase_projection r 3 e hw
   have hent : (Λ v >>> 3)%2=1 := by
     rw [linear_shift,hp,linear_eq_divs,mod_two_xor,mod_two_xor]
-    have := (hitWord r).property
+    have := (H₇ r).property
     split_ifs <;> omega
   have halt := four_local (Λ v) (hquiet 0 (by decide)) (hquiet 1 (by decide)) (Or.inl hent)
   have hs : Λ v%8=2 := by
-    rw [shiftRight_eq_div_pow] at hent
+    rw [shr_div] at hent
     rcases halt with h|h <;> omega
-  have hh : (v >>> 3)%4=3 := by rw [hp]; have := (hitWord r).property; omega
+  have hh : (v >>> 3)%4=3 := by rw [hp]; have := (H₇ r).property; omega
   have test : ∀ b : Fin 32, (b.val >>> 3)%4=3 → Λ b.val%8=2 → b.val%8=0 := by
     decide +kernel
   have hz := test ⟨v%32,mod_lt _ (by decide)⟩ (by
@@ -5018,8 +5002,8 @@ theorem four_wait_three_periods (r e:ℕ) (hw : r+6 ≤ 2^e) :
   dsimp only at hz
   omega
 
-private theorem grouped_returns (r e m:ℕ) (hw : r+4*m+2 ≤ 2^e) :
-    τ (r+4*m) ≤ τ r+(3*2^e+2)*m := by
+private lemma grouped_returns (r e m:ℕ) (hw : r+4*m+2≤2^e) :
+    τ (r+4*m)≤τ r+(3*2^e+2)*m := by
   induction m with
   | zero => simp
   | succ m ih =>
@@ -5030,40 +5014,40 @@ private theorem grouped_returns (r e m:ℕ) (hw : r+4*m+2 ≤ 2^e) :
 
 /-- Propagate a fixed saving through dyadic ranks. -/
 theorem propagate_dyadic_clock (b C:ℕ) (hb : 2≤b)
-    (hbase : 2*τ (2^b-2)+C ≤ (2^b)^2+2^b)
+    (hbase : 2*τ (2^b-2)+C≤(2^b)^2+2^b)
     (e:ℕ) (he : b≤e) :
-    2*τ (2^e-2)+C ≤ (2^e)^2+2^e := by
+    2*τ (2^e-2)+C≤(2^e)^2+2^e := by
   induction e, he using Nat.le_induction with
   | base => exact hbase
   | succ e he ih =>
     let q := (2:ℕ)^e
     have hq : 4≤q := pow2_mono (hb.trans he)
-    have hd : 4 ∣ q := Nat.pow_dvd_pow 2 (hb.trans he)
+    have hd : 4 ∣ q := pow_dvd 2 (hb.trans he)
     have heq := Nat.mul_div_cancel' hd
     have hp : 2^(e+1)=2*q := pow_succ' 2 e
     have hg := grouped_returns (q-2) (e+1) (q/4) (by rw [heq,hp]; omega)
     rw [heq,hp,show q-2+q=2*q-2 by omega] at hg
-    change 2*τ (q-2)+C ≤ q^2+q at ih
+    change 2*τ (q-2)+C≤q^2+q at ih
     rw [hp]
     have hstep : 2*((3*(2*q)+2)*(q/4))=(3*q+1)*q := by
       calc
-        _ = (3*q+1)*(4*(q/4)) := by ring
-        _ = _ := by rw [heq]
+        _=(3*q+1)*(4*(q/4)) := by ring
+        _=_ := by rw [heq]
     nlinarith only [ih,hg,hstep]
 
-private theorem time_two : τ 2=5 := by
-  have h₁ : F 5=2 := by rw [← count_at]; decide +kernel
+private lemma time_two : τ 2=5 := by
+  have h₁ : F 5=2 := by decide +kernel
   have h₂ : (W 5)%4=2 := by decide +kernel
   obtain ⟨r,hr,hc⟩ := count_between_hits 5
   rw [h₁] at hc
   subst r
   by_contra! h
-  have hf := fastCount_mono (show 6 ≤ τ 2 by omega)
+  have hf := fastCount_mono (show 6≤τ 2 by omega)
   rw [(hit_exact 2).2,fastCount,ite_eq_left h₂,h₁] at hf
   omega
 
-private theorem improved_band (r e j:ℕ) (hw : r+j+2 ≤ 2^e) :
-    4*τ (r+j)+6 ≤ 4*τ r+(3*2^e+2)*j+3*2^e := by
+private lemma improved_band (r e j:ℕ) (hw : r+j+2≤2^e) :
+    4*τ (r+j)+6≤4*τ r+(3*2^e+2)*j+3*2^e := by
   let m := j/4
   let a := j%4
   let q := (2:ℕ)^e
@@ -5073,29 +5057,29 @@ private theorem improved_band (r e j:ℕ) (hw : r+j+2 ≤ 2^e) :
   rw [show r+4*m+a=r+j by omega] at hu
   have hq : 2≤q := by dsimp [q]; omega
   have ht : 4*(a*q)+6≤(3*q+2)*a+3*q := by
-    nlinarith only [Nat.mul_le_mul_right (q-2) ha.1,
+    nlinarith only [mul_le_right (q-2) ha.1,
       show q=q-2+2 by omega,congrArg (fun x => a*x) (show q=q-2+2 by omega)]
-  have heq : (3*q+2)*j = 4*((3*q+2)*m)+(3*q+2)*a := by rw [ha.2]; ring
+  have heq : (3*q+2)*j=4*((3*q+2)*m)+(3*q+2)*a := by rw [ha.2]; ring
   change τ (r+4*m)≤τ r+(3*q+2)*m at h
   change τ (r+j)≤τ (r+4*m)+a*q at hu
-  change 4*τ (r+j)+6 ≤ 4*τ r+(3*q+2)*j+3*q
+  change 4*τ (r+j)+6≤4*τ r+(3*q+2)*j+3*q
   omega
 
 theorem three_period_prefix_clock (i:ℕ) :
-    16*i+88 ≤ 9*(F i+2)^2+26*(F i+2) := by
+    16*i+88≤9*(F i+2)^2+26*(F i+2) := by
   obtain ⟨r,hi,hr⟩ := count_between_hits i
   rw [hr]
   by_cases hsmall : r<2
-  · have h : τ 1 < τ 2 := hitTime_strict (by decide)
+  · have h : τ 1<τ 2 := hitTime_strict (by decide)
     rw [time_two] at h
     interval_cases r
     · rw [show τ 0=0 by rfl] at hi; omega
     · omega
   let e := log 2 (r+2)
   let q := (2:ℕ)^e
-  have hlo : q ≤ r+2 := pow_log_le_self 2 (by omega)
-  have hhi : r+2 < 2*q := by
-    simpa only [q,e,pow_succ' 2] using lt_pow_succ_log_self (by decide : 1<2) (r+2)
+  have hlo : q≤r+2 := pow_log_le_self 2 (by omega)
+  have hhi : r+2<2*q := by
+    simpa only [q,e,pow_succ' 2] using lt_pow_log (by decide : 1<2) (r+2)
   have he : 2≤e := by
     by_contra! hh
     have h : q≤2^1 := pow2_mono (show e≤1 by omega)
@@ -5109,15 +5093,15 @@ theorem three_period_prefix_clock (i:ℕ) :
   change 2*τ (q-2)+10≤q^2+q at hs
   have hb := improved_band (q-2) (e+1) j (by rw [hp]; omega)
   rw [hp,show q-2+j=r by omega] at hb
-  have hsq : 8*(q^2+3*q*j)+32*q+8*j ≤ 9*(q+j)^2+26*(q+j)+9 := by
+  have hsq : 8*(q^2+3*q*j)+32*q+8*j≤9*(q+j)^2+26*(q+j)+9 := by
     zify
     nlinarith [sq_nonneg ((q:ℤ)-3*j-3)]
   rw [hj]
   nlinarith only [hi,hb,hs,hsq]
 
-theorem paired_dyadic_clock (e:ℕ) (he : 1 ≤ e) :
+theorem paired_dyadic_clock (e:ℕ) (he : 1≤e) :
     let q := (2:ℕ)^e
-    3*τ (q-2)+3*q+2 ≤ 2*q^2 := by
+    3*τ (q-2)+3*q+2≤2*q^2 := by
   rcases Nat.eq_or_lt_of_le he with h | h
   · subst e; decide +kernel
   have ht := propagate_dyadic_clock 2 10 (by decide) (by
@@ -5128,7 +5112,7 @@ theorem paired_dyadic_clock (e:ℕ) (he : 1 ≤ e) :
   nlinarith [sq_nonneg (2*(q:ℤ)-9)]
 
 theorem paired_prefix_clock (i:ℕ) :
-    4*(i+F i+2) ≤ 3*(F i+2)^2+1 := by
+    4*(i+F i+2)≤3*(F i+2)^2+1 := by
   by_cases h : i<64
   · exact (show ∀ j : Fin 64, 4*(j.val+F j.val+2) ≤
       3*(F j.val+2)^2+1 by decide +kernel) ⟨i,h⟩
@@ -5137,34 +5121,34 @@ theorem paired_prefix_clock (i:ℕ) :
   nlinarith [three_period_prefix_clock i]
 
 theorem fastCount_quadratic (i:ℕ) :
-    i < (F i+1)*(F i+2) := by
+    i<(F i+1)*(F i+2) := by
   nlinarith [paired_prefix_clock i, Nat.zero_le (F i)]
 
-theorem fastCount_at_quadratic_time (n:ℕ) : n ≤ F (n*(n+1)) := by
+theorem fastCount_at_quadratic_time (n:ℕ) : n≤F (n*(n+1)) := by
   by_contra! h
   have := Nat.mul_le_mul (show F (n*(n+1))+1≤n by omega)
     (show F (n*(n+1))+2≤n+1 by omega)
   exact not_lt.mpr this (fastCount_quadratic _)
 
-theorem fastCount_dyadic_quadratic (i:ℕ) : 4*i < 3*(F i+2)^2 := by
+theorem fastCount_dyadic_quadratic (i:ℕ) : 4*i<3*(F i+2)^2 := by
   have := paired_prefix_clock i
   omega
 
-theorem four_wait_bound (r e:ℕ) (hw : r+6 ≤ 2^e) :
-    2*(τ (r+4)-τ r) ≤ 6*2^e+r+8 := by
+theorem four_wait_bound (r e:ℕ) (hw : r+6≤2^e) :
+    2*(τ (r+4)-τ r)≤6*2^e+r+8 := by
   have := four_wait_three_periods r e hw
   omega
 
-theorem four_wait_defect (r e:ℕ) (hw : r+6 ≤ 2^e) :
-    let a := Λ (2*(hitWord r).val+1)
-    2*(τ (r+4)-τ r) ≤ 6*2^e+6+lowIndex (a ^^^ (a >>> 2)) := by
+theorem four_wait_defect (r e:ℕ) (hw : r+6≤2^e) :
+    let a := Λ (2*(H₇ r).val+1)
+    2*(τ (r+4)-τ r)≤6*2^e+6+lowIndex (a ^^^ (a >>> 2)) := by
   have := four_wait_three_periods r e hw
   dsimp only
   omega
 
-theorem four_dyadic_clock (e:ℕ) (he : 2 ≤ e) :
+theorem four_dyadic_clock (e:ℕ) (he : 2≤e) :
     let q := (2:ℕ)^e
-    16*τ (q-2)+96 ≤ 9*q^2+8*q := by
+    16*τ (q-2)+96≤9*q^2+8*q := by
   have h := propagate_dyadic_clock 2 10 (by decide) (by
     change 2*τ 2+10≤20; rw [time_two]) e he
   have hq : 4≤(2:ℕ)^e := pow2_mono he
@@ -5172,7 +5156,7 @@ theorem four_dyadic_clock (e:ℕ) (he : 2 ≤ e) :
   nlinarith
 
 theorem four_prefix_clock (i:ℕ) :
-    8*i ≤ 5*(F i+2)^2+16*(F i+2) := by
+    8*i≤5*(F i+2)^2+16*(F i+2) := by
   nlinarith [three_period_prefix_clock i]
 
 theorem monomial_endpoint_uniform (e:ℕ) : let t := (2:ℕ)^e
@@ -5192,7 +5176,7 @@ theorem monomial_endpoint_uniform (e:ℕ) : let t := (2:ℕ)^e
   have tail := (height_and_cost (3*t) v hv).2
   have cost := shorts_cost (3*t) v
   have hd : d=log 2 (δ^[3*t] v) := by
-    dsimp only [d,v]; rw [← iterate_add_apply,show 3*t+48*t=51*t by omega]
+    dsimp only [d,v]; rw [← iter_add,show 3*t+48*t=51*t by omega]
   have hs := four_prefix_clock (16*t)
   have hlo : 64*t+2+F (16*t)≤d := by omega
   have hsq := pow_le_pow_left (show F (16*t)+4≤d+2-64*t by omega) 2
@@ -5208,36 +5192,36 @@ private def bandSweep : ℕ → ℕ → ℕ → ℕ → ℕ × Bool
     let (mid,x) := dyadicBlocks e v
     let (last,y) := dyadicBlocks e mid
     let (total,ok) := bandSweep m (e+1) last (c+x+y)
-    (total, decide (12*q+6 ≤ 13*c+4*(c+x)) &&
-      decide (16*q+6 ≤ 13*(c+x)+4*(c+x+y)) && ok)
+    (total, decide (12*q+6≤13*c+4*(c+x)) &&
+      decide (16*q+6≤13*(c+x)+4*(c+x+y)) && ok)
 
-private theorem interpolate_seventeen {a i b:ℕ} (hi : a ≤ i) (hj : i ≤ b)
-    (h : 4*b+6 ≤ 13*F a+4*F b) :
-    4*i+6 ≤ 17*F i := by
+private lemma interpolate_seventeen {a i b:ℕ} (hi : a ≤ i) (hj : i≤b)
+    (h : 4*b+6≤13*F a+4*F b) :
+    4*i+6≤17*F i := by
   have hleft := fastCount_mono hi
   have hright := fastCount_lipschitz i (b-i)
-  rw [show i+(b-i) = b by omega] at hright
+  rw [show i+(b-i)=b by omega] at hright
   omega
 
-private theorem bandSweep_sound (m e c:ℕ)
+private lemma bandSweep_sound (m e c:ℕ)
     (h : bandSweep m e (β (2*2^e)) (F (2*2^e))=(c,true)) :
     F (2*2^(e+m))=c ∧
-    ∀ i, 2*2^e ≤ i → i < 2*2^(e+m) → 4*i+6 ≤ 17*F i := by
+    ∀ i, 2*2^e ≤ i → i<2*2^(e+m) → 4*i+6≤17*F i := by
   induction m generalizing e with
-  | zero => exact ⟨(Prod.mk.inj h).1,fun i ha hb => by rw [Nat.add_zero] at hb; omega⟩
+  | zero => exact ⟨(Prod.mk.inj h).1,fun i ha hb => by rw [add_zero] at hb; omega⟩
   | succ m ih =>
     let q := (2:ℕ)^e
     have hval (j:ℕ) : dyadicBlocks e (β j) =
         (β (j+q),σ q (β j)) := by
-      rw [dyadicBlocks_spec,boundary_orbit,boundary_orbit,Nat.add_comm j q,
-        iterate_add_apply]
+      rw [dyadicBlocks_spec,boundary_orbit,boundary_orbit,add_comm j q,
+        iter_add]
     have hs (j:ℕ) : F j+σ q (β j)=F (j+q) := by
-      rw [Nat.add_comm]; exact shorts_from_71 q j
-    have h₂ : 2*2^e+q = 3*q := by change 2*q+q=3*q; omega
-    have h₃ : 3*q+q = 2*2^(e+1) := by rw [pow_succ' 2 e]; dsimp [q]; omega
+      rw [add_comm]; exact shorts_from_71 q j
+    have h₂ : 2*2^e+q=3*q := by change 2*q+q=3*q; omega
+    have h₃ : 3*q+q=2*2^(e+1) := by rw [pow_succ' 2 e]; dsimp [q]; omega
     simp only [bandSweep,hval,hs,h₂,h₃] at h
     generalize hnext : bandSweep m (e+1) (β (2*2^(e+1)))
-      (F (2*2^(e+1))) = z at h
+      (F (2*2^(e+1)))=z at h
     obtain ⟨z,ok⟩ := z
     simp only [Prod.mk.injEq,Bool.and_eq_true,decide_eq_true_eq] at h
     obtain ⟨hz,⟨ha,hb⟩,hok⟩ := h
@@ -5247,11 +5231,11 @@ private theorem bandSweep_sound (m e c:ℕ)
     refine ⟨hc,fun i hlo hhi => ?_⟩
     by_cases hm : i≤3*q
     · apply interpolate_seventeen hlo hm
-      change 12*q+6 ≤ _ at ha
+      change 12*q+6≤_ at ha
       omega
     by_cases hu : i≤2*2^(e+1)
     · apply interpolate_seventeen (show 3*q ≤ i by omega) hu
-      change 16*q+6 ≤ _ at hb
+      change 16*q+6≤_ at hb
       omega
     exact ht i (by omega) hhi
 
@@ -5259,48 +5243,48 @@ private def runSweep (m e:ℕ) : ℕ × Bool :=
   let (v,c) := dyadicBlocks (e+1) 4
   bandSweep m e v c
 
-private theorem runSweep_eq (m e:ℕ) :
-    runSweep m e = bandSweep m e (β (2*2^e)) (F (2*2^e)) := by
+private lemma runSweep_eq (m e:ℕ) :
+    runSweep m e=bandSweep m e (β (2*2^e)) (F (2*2^e)) := by
   have h := shorts_from_71 (2*2^e) 0
-  simp only [show β 0=4 by decide,show F 0=0 by rfl,Nat.zero_add,Nat.add_zero] at h
+  simp only [show β 0=4 by decide,show F 0=0 by rfl,zero_add,add_zero] at h
   simp only [runSweep,dyadicBlocks_spec,pow_succ' 2 e,boundary_orbit,h]
 
 set_option maxRecDepth 2048 in
-private theorem sweep_certificate : runSweep 11 5=(43418,true) := by decide +kernel
+private lemma sweep_certificate : runSweep 11 5=(43418,true) := by decide +kernel
 
-private theorem sweep_result :
+private lemma sweep_result :
     F 131072=43418 ∧ ∀ i, 64 ≤ i → i<131072 → 4*i+6≤17*F i :=
   bandSweep_sound 11 5 43418 ((runSweep_eq 11 5).symm.trans sweep_certificate)
 
 private def firstSeventeen : ℕ → ℕ → ℕ → ℕ → Bool
   | 0, _, _, _ => true
   | len+1, n, k, c =>
-      decide (17*k ≤ 30*c) && firstSeventeen len (CL7 n) (k+1) (c+n%2)
+      decide (17*k≤30*c) && firstSeventeen len (CL7 n) (k+1) (c+n%2)
 
-private theorem firstSeventeen_sound (len k:ℕ)
-    (h : firstSeventeen len (CL7^[k] 71) k (O k) = true) :
-    ∀ j, k ≤ j → j < k+len → 17*j ≤ 30*O j := by
+private lemma firstSeventeen_sound (len k:ℕ)
+    (h : firstSeventeen len (CL7^[k] 71) k (O k)=true) :
+    ∀ j, k≤j → j<k+len → 17*j≤30*O j := by
   induction len generalizing k with
   | zero => omega
   | succ len ih =>
     simp only [firstSeventeen, Bool.and_eq_true, decide_eq_true_eq] at h
     intro j hlo hhi
-    by_cases he : j = k
+    by_cases he : j=k
     · simpa [he] using h.1
     · apply ih (k+1) _ j (by omega) (by omega)
-      simpa only [iterate_succ_apply', oddCount] using h.2
+      simpa only [iter_succ',oddCount] using h.2
 
 set_option maxRecDepth 2048 in
-private theorem early_seventeen {k:ℕ} (hk : 3≤k) (hu : k<522) :
+private lemma early_seventeen {k:ℕ} (hk : 3≤k) (hu : k<522) :
     17*k≤30*O k :=
   firstSeventeen_sound 519 3 (by decide +kernel) k hk hu
 
-private theorem latest_short_budget {k:ℕ} (hk : 3≤k) :
-    ∃ i, k+4*F i ≤ 8*i+10 ∧ k+4*F i ≤ 2*O k := by
+private lemma latest_short_budget {k:ℕ} (hk : 3≤k) :
+    ∃ i, k+4*F i≤8*i+10 ∧ k+4*F i≤2*O k := by
   obtain ⟨i,hi,hj⟩ := locate_block hk
   have ht := time_identity i
   rw [← fastCount_eq_shortCount] at ht
-  have hlen := step_length (blockState i)
+  have hlen := step_length (B₇ i)
   rw [blockTime] at hj
   have hc := prefix_surplus_ge_four_shorts i (k-T₇ i) (by omega)
   rw [show T₇ i+(k-T₇ i)=k by omega] at hc
@@ -5330,11 +5314,11 @@ theorem density_through_1736720 {k:ℕ} (hk : 3≤k) (hu : k≤1736720) :
   rw [sweep_result.1] at hm
   omega
 
-theorem initial_density {k:ℕ} (hk : 3 ≤ k) (hmax : k ≤ 109900) :
-    11*k ≤ 20*O k := density_through_1736720 hk (by omega)
+theorem initial_density {k:ℕ} (hk : 3≤k) (hmax : k≤109900) :
+    11*k≤20*O k := density_through_1736720 hk (by omega)
 
 theorem density_through_871100 {k:ℕ} (hk : 3≤k) (hend : k≤871100) :
-    11*k ≤ 20*O k := density_through_1736720 hk (by omega)
+    11*k≤20*O k := density_through_1736720 hk (by omega)
 
 theorem density_through_1029940 {k:ℕ} (hk : 3≤k) (hend : k≤1029940) :
     11*k≤20*O k := density_through_1736720 hk (by omega)
@@ -5343,12 +5327,12 @@ theorem density_through_1029940 {k:ℕ} (hk : 3≤k) (hend : k≤1029940) :
 
 /-- Multiplicity of a residue. -/
 def lowVisits (w N a:ℕ) : ℕ :=
-  ((range N).filter fun j => β j%2^w = a).card
+  ((range N).filter fun j => β j%2^w=a).card
 
 /-- Ordered equal-residue pairs, including the diagonal. -/
 def lowCollisions (w N:ℕ) : ℕ := ∑ a ∈ range (2^w), (lowVisits w N a)^2
 
-private theorem low_histogram (w N:ℕ) (f : ℕ → ℕ)
+private lemma low_histogram (w N:ℕ) (f : ℕ → ℕ)
     (hf : ∀ v, f (v%2^w)=f v) :
     (∑ a ∈ range (2^w), lowVisits w N a*f a) =
       ∑ j ∈ range N, f (β j) := by
@@ -5358,24 +5342,29 @@ private theorem low_histogram (w N:ℕ) (f : ℕ → ℕ)
   intro j _
   rw [sum_ite_eq,ite_eq_left (mem_range.mpr (mod_lt _ (by positivity))),hf]
 
-private theorem cube_blocks (n:ℕ) (f : ℕ → ℕ)
-    (hf : ∀ a b, a%2^(2*n)=b%2^(2*n) → f a=f b) :
-    4*cubeSum (2*n) f=blockSum n 0 f+blockSum n 1 f+blockSum n 2 f+blockSum n 3 f := by
-  have hr (m:ℕ) (hm : 2*n≤m) : cubeSum (m+1) f=2*cubeSum m f := by
-    apply cube_repeat
+private lemma cube_scale (k j:ℕ) (f : ℕ → ℕ)
+    (hf : ∀ a b, a%2^k=b%2^k → f a=f b) :
+    cubeSum (k+j) f=2^j*cubeSum k f := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [← add_assoc,cube_repeat,ih,pow_succ',mul_assoc]
     intro a
     apply hf
-    rw [Nat.add_mod,Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 hm),Nat.zero_add,mod_mod]
-  have ht : cubeSum (2*n+1+1) f=4*cubeSum (2*n) f := by
-    rw [hr (2*n+1) (by omega),hr _ le_rfl]; ring
+    rw [pow_add,Nat.mul_add_mod_self_left]
+
+private lemma cube_blocks (n:ℕ) (f : ℕ → ℕ)
+    (hf : ∀ a b, a%2^(2*n)=b%2^(2*n) → f a=f b) :
+    4*cubeSum (2*n) f=blockSum n 0 f+blockSum n 1 f+blockSum n 2 f+blockSum n 3 f := by
+  have ht : cubeSum (2*n+1+1) f=4*cubeSum (2*n) f := cube_scale _ 2 f hf
   rw [← ht,cube_split (2*n+1),cube_split (2*n),cube_split (2*n)]
   unfold blockSum
-  simp only [Nat.mul_add,← Nat.mul_assoc,Nat.reduceMul,Nat.mul_one,Nat.add_assoc,
-    Nat.reduceAdd,Nat.add_zero]
+  simp only [mul_add,← mul_assoc,Nat.reduceMul,mul_one,add_assoc,
+    Nat.reduceAdd,add_zero]
   ac_rfl
 
-private theorem uniform_weight_bound (n:ℕ) :
-    6^n*cubeSum (2*n) (digitWeight n) ≤ 12*41^n := by
+private lemma uniform_weight_bound (n:ℕ) :
+    6^n*cubeSum (2*n) (digitWeight n)≤12*41^n := by
   let f := digitWeight n
   let k := 2*n
   have ha : 4*cubeSum k f=moment n 0+moment n 1+moment n 2+moment n 3 :=
@@ -5385,13 +5374,13 @@ private theorem uniform_weight_bound (n:ℕ) :
   have h₁ := h.2 1 (by decide) (by decide)
   have h₂ := h.2 2 (by decide) (by decide)
   have h₃ := h.2 3 (by decide) (by decide)
-  change 6^n*cubeSum k f ≤ 12*41^n
+  change 6^n*cubeSum k f≤12*41^n
   have he := congrArg (fun x => 6^n*x) ha
   nlinarith only [he,h₀,h₁,h₂,h₃,Nat.zero_le (41^n)]
 
 private def localDeficit (t v:ℕ) := 4*t+1-σ (22*t) v
 
-private theorem deficit_sq_bound (m:ℕ) : (m+1)^2 ≤ 3*2^m := by
+private lemma deficit_sq_bound (m:ℕ) : (m+1)^2≤3*2^m := by
   induction m with
   | zero => decide
   | succ m ih =>
@@ -5400,138 +5389,138 @@ private theorem deficit_sq_bound (m:ℕ) : (m+1)^2 ≤ 3*2^m := by
     rw [pow_succ' 2 m]
     nlinarith [show 2≤m by omega]
 
-private theorem deficit_weight (t v:ℕ) :
-    2^(18*t)*(localDeficit t v)^2 ≤ 3*digitWeight (22*t) v := by
+private lemma deficit_weight (t v:ℕ) :
+    2^(18*t)*(localDeficit t v)^2≤3*digitWeight (22*t) v := by
   let c := σ (22*t) v
   by_cases h : c≤4*t
   · have hd : localDeficit t v=4*t-c+1 := by unfold localDeficit; dsimp [c] at *; omega
     rw [hd,digitWeight]
-    change _ ≤ 3*2^(22*t-c)
-    rw [show 22*t-c=18*t+(4*t-c) by omega,pow_add,Nat.mul_left_comm 3]
-    exact Nat.mul_le_mul_left _ (deficit_sq_bound _)
+    change _≤3*2^(22*t-c)
+    rw [show 22*t-c=18*t+(4*t-c) by omega,pow_add,mul_left_comm 3]
+    exact mul_le_left _ (deficit_sq_bound _)
   · have hd : localDeficit t v=0 := by unfold localDeficit; dsimp [c] at *; omega
     rw [hd]; simp
 
 /-- Second moment on the finite cube. -/
 theorem deficit_square_sum (t:ℕ) :
-    (∑ v ∈ range (2^(44*t)), (localDeficit t v)^2) ≤ 36*2^(43*t) := by
+    (∑ v ∈ range (2^(44*t)), (localDeficit t v)^2)≤36*2^(43*t) := by
   let n := 22*t
   let A := (6:ℕ)^n*2^(18*t)
   let S := ∑ v ∈ range (2^(44*t)), (localDeficit t v)^2
-  have hb : A*S ≤ 36*41^n := by
-    have hi : 2^(18*t)*S ≤ 3*cubeSum (2*n) (digitWeight n) := by
+  have hb : A*S≤36*41^n := by
+    have hi : 2^(18*t)*S≤3*cubeSum (2*n) (digitWeight n) := by
       dsimp only [S,cubeSum]
       rw [show 2*n=44*t by dsimp [n]; omega,mul_sum,mul_sum]
       apply sum_le_sum
       intro v _
       exact deficit_weight t v
     calc
-      A*S = 6^n*(2^(18*t)*S) := by rw [← Nat.mul_assoc]
-      _ ≤ 6^n*(3*cubeSum (2*n) (digitWeight n)) := Nat.mul_le_mul_left _ hi
-      _ = 3*(6^n*cubeSum (2*n) (digitWeight n)) := by ring
-      _ ≤ 3*(12*41^n) := Nat.mul_le_mul_left _ (uniform_weight_bound n)
-      _ = 36*41^n := by ring
-  have num : (41:ℕ)^22 ≤ 6^22*2^18*2^43 := by decide +kernel
+      A*S=6^n*(2^(18*t)*S) := by rw [← mul_assoc]
+      _≤6^n*(3*cubeSum (2*n) (digitWeight n)) := mul_le_left _ hi
+      _=3*(6^n*cubeSum (2*n) (digitWeight n)) := by ring
+      _≤3*(12*41^n) := mul_le_left _ (uniform_weight_bound n)
+      _=36*41^n := by ring
+  have num : (41:ℕ)^22≤6^22*2^18*2^43 := by decide +kernel
   have hh := pow_le_pow_left num t
   rw [mul_pow,mul_pow,← pow_mul,← pow_mul,← pow_mul,← pow_mul] at hh
-  change 41^n ≤ A*2^(43*t) at hh
+  change 41^n≤A*2^(43*t) at hh
   apply Nat.le_of_mul_le_mul_left _ (show 0<A by dsimp [A]; positivity)
-  exact hb.trans ((Nat.mul_le_mul_left 36 hh).trans_eq (by ring))
+  exact hb.trans ((mul_le_left 36 hh).trans_eq (by ring))
 
-private theorem total_deficit (t N:ℕ)
-    (h : 2^(43*t+8)*lowCollisions (44*t) N ≤ N^2) :
-    8*(∑ j ∈ range N, localDeficit t (β j)) ≤ 3*N := by
+private lemma total_deficit (t N:ℕ)
+    (h : 2^(43*t+8)*lowCollisions (44*t) N≤N^2) :
+    8*(∑ j ∈ range N, localDeficit t (β j))≤3*N := by
   have hf (v:ℕ) : localDeficit t (v%2^(44*t))=localDeficit t v := by
     unfold localDeficit
     rw [shorts_mod (k:=44*t) (by omega : 2*(22*t)≤44*t) (mod_mod ..)]
   rw [← low_histogram (44*t) N _ hf]
   have hc := sum_mul_sq_le_sq_mul_sq (range (2^(44*t)))
     (lowVisits (44*t) N) (localDeficit t)
-  have hh := hc.trans (Nat.mul_le_mul_left _ (deficit_square_sum t))
+  have hh := hc.trans (mul_le_left _ (deficit_square_sum t))
   let z := ∑ a ∈ range (2^(44*t)), lowVisits (44*t) N a*localDeficit t a
-  change z^2 ≤ lowCollisions (44*t) N*(36*2^(43*t)) at hh
+  change z^2≤lowCollisions (44*t) N*(36*2^(43*t)) at hh
   rw [pow_add] at h
   apply Nat.mul_self_le_mul_self_iff.mp
   change (8*z)*(8*z)≤3*N*(3*N)
   nlinarith only [h,hh]
 
 /-- Overlapping windows cost at most m² at the boundary. -/
-private theorem sliding_short_sum (m i:ℕ) :
-    (∑ j ∈ range i, σ m (β j)) ≤ m*(F i+m) := by
+private lemma sliding_short_sum (m i:ℕ) :
+    (∑ j ∈ range i, σ m (β j))≤m*(F i+m) := by
   have hsum : (∑ j ∈ range i, σ m (β j)) +
-      (∑ j ∈ range i, F j) = ∑ j ∈ range i, F (j+m) := by
+      (∑ j ∈ range i, F j)=∑ j ∈ range i, F (j+m) := by
     rw [← sum_add_distrib]; simp_rw [shorts_from_71]
   have h₁ := sum_range_add F i m
   have h₂ := sum_range_add F m i
-  rw [Nat.add_comm m i] at h₂
-  simp_rw [Nat.add_comm m] at h₂
-  have htop : (∑ j ∈ range m, F (i+j)) ≤ m*(F i+m) := by
+  rw [add_comm m i] at h₂
+  simp_rw [add_comm m] at h₂
+  have htop : (∑ j ∈ range m, F (i+j))≤m*(F i+m) := by
     calc
-      _ ≤ ∑ _j ∈ range m, (F i+m) := by
+      _≤∑ _j ∈ range m, (F i+m) := by
         apply sum_le_sum
         intro j hj
         have := mem_range.mp hj
         have := fastCount_lipschitz i j
         omega
-      _ = _ := by simp
+      _=_ := by simp
   omega
 
 theorem lowCollisions_pairs (w N:ℕ) :
-    lowCollisions w N = ∑ i ∈ range N,
-      ((range N).filter fun j => β j%2^w = β i%2^w).card := by
+    lowCollisions w N=∑ i ∈ range N,
+      ((range N).filter fun j => β j%2^w=β i%2^w).card := by
   let f := fun v => lowVisits w N (v%2^w)
   have he := low_histogram w N f (fun v => by simp [f])
-  change _ = ∑ j ∈ range N, f (β j)
+  change _=∑ j ∈ range N, f (β j)
   rw [← he]
   apply sum_congr rfl
   intro a ha
   dsimp only [f]
   rw [mod_eq_of_lt (mem_range.mp ha),sq]
 
-private theorem collisions_anti {a b:ℕ} (hab : a≤b) (N:ℕ) :
-    lowCollisions b N ≤ lowCollisions a N := by
+private lemma collisions_anti {a b:ℕ} (hab : a≤b) (N:ℕ) :
+    lowCollisions b N≤lowCollisions a N := by
   rw [lowCollisions_pairs,lowCollisions_pairs]
   apply sum_le_sum
   intro i _
   apply card_le_card
   intro j hj
   obtain ⟨hj,h⟩ := mem_filter.mp hj
-  exact mem_filter.mpr ⟨hj,ModEq.of_dvd (Nat.pow_dvd_pow 2 hab) h⟩
+  exact mem_filter.mpr ⟨hj,ModEq.of_dvd (pow_dvd 2 hab) h⟩
 
 theorem fastCount_of_few_collisions (t N i:ℕ) (ht : 0<t)
     (hlo : N≤2*i) (hhi : i≤N) (hsize : 4*((22*t)^2+6*t) ≤ i)
-    (hc : 2^(43*t+8)*lowCollisions (44*t) N ≤ N^2) :
-    2*i+3 ≤ 11*F i := by
+    (hc : 2^(43*t+8)*lowCollisions (44*t) N≤N^2) :
+    2*i+3≤11*F i := by
   have hd := total_deficit t N hc
   have hl : (∑ j ∈ range i, localDeficit t (β j)) ≤
       ∑ j ∈ range N, localDeficit t (β j) :=
     sum_le_sum_of_subset_of_nonneg (range_mono hhi) (by intros; omega)
-  have htally : i*(4*t+1) ≤ (∑ j ∈ range i, localDeficit t (β j)) +
+  have htally : i*(4*t+1)≤(∑ j ∈ range i, localDeficit t (β j)) +
       ∑ j ∈ range i, σ (22*t) (β j) := by
     rw [← sum_add_distrib]
     calc
-      _ = ∑ _j ∈ range i, (4*t+1) := by simp
-      _ ≤ _ := by
+      _=∑ _j ∈ range i,(4*t+1) := by simp
+      _≤_ := by
         apply sum_le_sum
         intro j _
         unfold localDeficit
         omega
   have hsl := sliding_short_sum (22*t) i
-  have hbudget : 4*(i*(4*t+1)) ≤ 3*i+4*(22*t*(F i+22*t)) := by omega
+  have hbudget : 4*(i*(4*t+1))≤3*i+4*(22*t*(F i+22*t)) := by omega
   apply Nat.le_of_mul_le_mul_left _ ht
   nlinarith only [hbudget,hsize]
 
 /-- One fixed width suffices at all large scales. -/
 theorem density_of_fixed_collisions
     (h : ∃ t E : ℕ, 0<t ∧ ∀ e≥E,
-      2^(43*t+8)*lowCollisions (44*t) (2^e) ≤ (2^e)^2) : Collatz.S.S0102 := by
+      2^(43*t+8)*lowCollisions (44*t) (2^e)≤(2^e)^2) : S0102 := by
   obtain ⟨t,E,ht,hE⟩ := h
   apply density_of_fastCount_margin_three
   refine ⟨2^E+4*((22*t)^2+6*t),fun i hi => ?_⟩
   have hp : 0<(2:ℕ)^E := by positivity
   let e := log 2 i
   have hlo : 2^e ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i < 2^(e+1) := lt_pow_succ_log_self (by decide) i
+  have hhi : i<2^(e+1) := lt_pow_log (by decide) i
   have he : E≤e+1 := by
     by_contra! hh
     have := pow2_mono hh.le
@@ -5539,8 +5528,8 @@ theorem density_of_fixed_collisions
   exact fastCount_of_few_collisions t (2^(e+1)) i ht (by rw [pow_succ']; omega)
     hhi.le (by omega) (hE _ he)
 
-private theorem quadratic_fits (e:ℕ) (he : 32≤e) :
-    8*((22*e)^2+6*e) ≤ 2^e := by
+private lemma quadratic_fits (e:ℕ) (he : 32≤e) :
+    8*((22*e)^2+6*e)≤2^e := by
   induction e,he using Nat.le_induction with
   | base => decide
   | succ e he ih =>
@@ -5549,7 +5538,7 @@ private theorem quadratic_fits (e:ℕ) (he : 32≤e) :
 
 /-- Quasi-linear collision counts suffice. -/
 theorem density_of_low_collisions
-    (h : ∃ B E : ℕ, ∀ e≥E, lowCollisions e (2^e) ≤ 2^(e+e/45+B)) : Collatz.S.S0102 := by
+    (h : ∃ B E : ℕ, ∀ e≥E, lowCollisions e (2^e)≤2^(e+e/45+B)) : S0102 := by
   obtain ⟨B,E,hE⟩ := h
   let M := max E (2000*(B+51))
   apply density_of_fastCount_margin_three
@@ -5558,7 +5547,7 @@ theorem density_of_low_collisions
   let d := log 2 i
   let e := d+1
   have hlo : 2^d ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i < 2^e := lt_pow_succ_log_self (by decide) i
+  have hhi : i<2^e := lt_pow_log (by decide) i
   have he : M≤e := by
     by_contra! hh
     have := pow2_mono hh.le
@@ -5573,46 +5562,46 @@ theorem density_of_low_collisions
     omega
   refine fastCount_of_few_collisions t (2^e) i ht.1 hhalf hhi.le hsize ?_
   have hc := (collisions_anti ht.2.1 (2^e)).trans (hE e ((le_max_left ..).trans he))
-  apply (Nat.mul_le_mul_left (2^(43*t+8)) hc).trans
+  apply (mul_le_left (2^(43*t+8)) hc).trans
   rw [← pow_add,← pow_mul]
   exact pow2_mono ht.2.2.2
 
-theorem many_low_collisions_of_failure (h : ¬ Collatz.S.S0102) (B E:ℕ) :
-    ∃ e≥E, 2^(e+e/45+B) < lowCollisions e (2^e) := by
+theorem many_low_collisions_of_failure (h : ¬ S0102) (B E:ℕ) :
+    ∃ e≥E, 2^(e+e/45+B)<lowCollisions e (2^e) := by
   by_contra! hs
   exact h (density_of_low_collisions ⟨B,E,hs⟩)
 
-private theorem abundant_low_word (e B:ℕ)
-    (h : 2^(e+e/45+B) < lowCollisions e (2^e)) :
-    ∃ a < 2^e, 2^(e/45+B) < lowVisits e (2^e) a := by
+private lemma abundant_low_word (e B:ℕ)
+    (h : 2^(e+e/45+B)<lowCollisions e (2^e)) :
+    ∃ a<2^e, 2^(e/45+B)<lowVisits e (2^e) a := by
   by_contra! hs
   apply (not_le.mpr h)
   rw [lowCollisions_pairs]
   calc
-    _ ≤ ∑ _i ∈ range (2^e), 2^(e/45+B) := by
+    _≤∑ _i ∈ range (2^e), 2^(e/45+B) := by
       apply sum_le_sum
       intro i _
       exact hs _ (mod_lt _ (by positivity))
-    _ = _ := by rw [sum_const,card_range,smul_eq_mul,← pow_add,Nat.add_assoc]
+    _=_ := by rw [sum_const,card_range,smul_eq_mul,← pow_add,add_assoc]
 
-private theorem digit_copy {e i j:ℕ} (hp : β i%2^e=β j%2^e)
-    (d:ℕ) (hd : d < e/2) : β (i+d)%4 = β (j+d)%4 := by
+private lemma digit_copy {e i j:ℕ} (hp : β i%2^e=β j%2^e)
+    (d:ℕ) (hd : d<e/2) : β (i+d)%4=β (j+d)%4 := by
   have hc := shorts_cost d (β i)
   have hm := (digit_prefix_iff d (β i) (β j)).mpr
-    (ModEq.of_dvd (Nat.pow_dvd_pow 2 (by omega : bitsUsed d (β i)+2 ≤ e)) hp)
+    (ModEq.of_dvd (pow_dvd 2 (by omega : μ d (β i)+2≤e)) hp)
   have hstep (x:ℕ) : β (x+d)=δ^[d] (β x) := by
-    rw [boundary_orbit,boundary_orbit,Nat.add_comm,iterate_add_apply]
+    rw [boundary_orbit,boundary_orbit,add_comm,iter_add]
   rw [hstep,hstep]
   exact hm d le_rfl
 
 /-- Overlapping copies with equal low bits. -/
-theorem repeated_string_of_failure (h : ¬ Collatz.S.S0102) (B E:ℕ) :
-    ∃ e≥E, ∃ A : Finset ℕ, A ⊆ range (2^e) ∧ 2^(e/45+B) < A.card ∧
-      ∀ i ∈ A, ∀ j ∈ A, β i%2^e = β j%2^e ∧
-        ∀ d < e/2, β (i+d)%4 = β (j+d)%4 := by
+theorem repeated_string_of_failure (h : ¬ S0102) (B E:ℕ) :
+    ∃ e≥E, ∃ A : Finset ℕ, A ⊆ range (2^e) ∧ 2^(e/45+B)<A.card ∧
+      ∀ i ∈ A, ∀ j ∈ A, β i%2^e=β j%2^e ∧
+        ∀ d<e/2, β (i+d)%4=β (j+d)%4 := by
   obtain ⟨e,he,hc⟩ := many_low_collisions_of_failure h B E
   obtain ⟨a,_,ha⟩ := abundant_low_word e B hc
-  let A := (range (2^e)).filter fun j => β j%2^e = a
+  let A := (range (2^e)).filter fun j => β j%2^e=a
   refine ⟨e,he,A,filter_subset _ _,ha,?_⟩
   intro i hi j hj
   have hp : β i%2^e=β j%2^e :=
@@ -5621,8 +5610,8 @@ theorem repeated_string_of_failure (h : ¬ Collatz.S.S0102) (B E:ℕ) :
 
 private def sqSum (n d:ℕ) := blockSum n d (fun v => σ n v^2)
 
-private theorem ss_zero (n:ℕ) :
-    sqSum (n+1) 0 = 2*(sqSum n 0+sqSum n 2) +
+private lemma ss_zero (n:ℕ) :
+    sqSum (n+1) 0=2*(sqSum n 0+sqSum n 2) +
       4*(shortSum n 0+shortSum n 2)+4^(n+1) := by
   have hs : ∀ a b : ℕ, a%2^(2*n)=b%2^(2*n) →
       σ n a^2=σ n b^2 :=
@@ -5631,17 +5620,17 @@ private theorem ss_zero (n:ℕ) :
   rw [← sum_step_zero n _ hs,show 4*(blockSum n 0 (σ n)+blockSum n 2 (σ n)) =
     2*(2*(blockSum n 0 (σ n)+blockSum n 2 (σ n))) by ring,
     ← sum_step_zero n (σ n) (fun _ _ => shorts_mod le_rfl)]
-  have he : 4^(n+1) = ∑ _i ∈ range (2^(2*(n+1))), (1:ℕ) := by
+  have he : 4^(n+1)=∑ _i ∈ range (2^(2*(n+1))), (1:ℕ) := by
     rw [pow_mul]; simp
   unfold blockSum cubeSum
   rw [he,mul_sum,← sum_add_distrib,← sum_add_distrib]
   apply sum_congr rfl
   intro a _
-  simp only [digitShorts,Nat.add_zero,Nat.mul_mod_right,↓reduceIte]
+  simp only [digitShorts,add_zero,Nat.mul_mod_right,↓reduceIte]
   ring
 
-private theorem ss_long (n d:ℕ) (hd : 0<d) (hf : d<4) :
-    sqSum (n+1) d = sqSum n 0+sqSum n 1+
+private lemma ss_long (n d:ℕ) (hd : 0<d) (hf : d<4) :
+    sqSum (n+1) d=sqSum n 0+sqSum n 1+
       sqSum n 2+sqSum n 3 := by
   unfold sqSum
   rw [← sum_step_nonzero n d hd hf _ (fun _ _ h => congrArg (·^2) (shorts_mod le_rfl h))]
@@ -5649,12 +5638,12 @@ private theorem ss_long (n d:ℕ) (hd : 0<d) (hf : d<4) :
   apply congrArg (cubeSum _)
   funext a
   change σ (n+1) (4*a+d)^2=σ n (δ (4*a+d))^2
-  rw [digitShorts,ite_eq_right (by omega : (4*a+d)%4≠0),Nat.zero_add]
+  rw [digitShorts,ite_eq_right (by omega : (4*a+d)%4≠0),zero_add]
 
-private theorem sqSum_exact (n:ℕ) :
-    81*sqSum n 0+96*n+24 = (9*n^2+78*n+24)*4^n ∧
+private lemma sqSum_exact (n:ℕ) :
+    81*sqSum n 0+96*n+24=(9*n^2+78*n+24)*4^n ∧
     ∀ d, 0<d → d<4 →
-      81*sqSum n d+36*4^n = (9*n^2+6*n)*4^n+48*n+36 := by
+      81*sqSum n d+36*4^n=(9*n^2+6*n)*4^n+48*n+36 := by
   induction n with
   | zero => simp [sqSum,blockSum,cubeSum,digitShorts]
   | succ n ih =>
@@ -5671,15 +5660,15 @@ private theorem sqSum_exact (n:ℕ) :
 
 private def deviation (m v:ℕ) := (m-3*σ m v)+(3*σ m v-m)
 
-private theorem deviation_id (n v:ℕ) :
-    deviation n v^2+6*n*σ n v = n^2+9*σ n v^2 := by
+private lemma deviation_id (n v:ℕ) :
+    deviation n v^2+6*n*σ n v=n^2+9*σ n v^2 := by
   let c := σ n v
-  change (n-3*c+(3*c-n))^2+6*n*c = n^2+9*c^2
+  change (n-3*c+(3*c-n))^2+6*n*c=n^2+9*c^2
   rcases le_total n (3*c) with h|h
-  · rw [Nat.sub_eq_zero_of_le h,Nat.zero_add]
+  · rw [Nat.sub_eq_zero_of_le h,zero_add]
     have he : 3*c-n+n=3*c := by omega
     nlinarith [congrArg (·^2) he,congrArg (fun z => z*n) he]
-  · rw [Nat.sub_eq_zero_of_le h,Nat.add_zero]
+  · rw [Nat.sub_eq_zero_of_le h,add_zero]
     have he : n-3*c+3*c=n := by omega
     nlinarith [congrArg (·^2) he,congrArg (fun z => z*c) he]
 
@@ -5690,8 +5679,8 @@ theorem exact_square_deviation (n:ℕ) :
   have hm := cube_blocks n (σ n) (fun _ _ => shorts_mod le_rfl)
   have hq := cube_blocks n (fun v => σ n v^2)
     (fun _ _ h => congrArg (·^2) (shorts_mod le_rfl h))
-  change _ = shortSum n 0+shortSum n 1+shortSum n 2+shortSum n 3 at hm
-  change _ = sqSum n 0+sqSum n 1+sqSum n 2+sqSum n 3 at hq
+  change _=shortSum n 0+shortSum n 1+shortSum n 2+shortSum n 3 at hm
+  change _=sqSum n 0+sqSum n 1+sqSum n 2+sqSum n 3 at hq
   have hm' : 36*cubeSum (2*n) (σ n)+4*4^n=12*n*4^n+4 := by
     obtain ⟨h₀,h⟩ := shortSum_exact n
     nlinarith only [hm,h₀,h 1 (by decide) (by decide),h 2 (by decide) (by decide),
@@ -5709,19 +5698,19 @@ theorem exact_square_deviation (n:ℕ) :
   simp only [cubeSum,show (2:ℕ)^(2*n)=4^n by rw [pow_mul]; rfl] at hm' hq' ⊢
   nlinarith only [hh,hq',congrArg (fun z => z*n) hm']
 
-private theorem square_deviation_bound (n w:ℕ) (hw : 2*n≤w) :
-    cubeSum w (fun v => deviation n v^2) ≤ 4*n*2^w := by
+private lemma square_deviation_bound (n w:ℕ) (hw : 2*n≤w) :
+    cubeSum w (fun v => deviation n v^2)≤4*n*2^w := by
   induction w,hw using Nat.le_induction with
   | base =>
     have h := exact_square_deviation n
-    have le : n < 4^n := Nat.lt_of_lt_of_le lt_two_pow_self
+    have le : n<4^n := Nat.lt_of_lt_of_le lt_two_pow_self
       (pow_le_pow_left (by decide : 2≤4) n)
     unfold cubeSum
     simp only [show (2:ℕ)^(2*n)=4^n by rw [pow_mul]; rfl] at h ⊢
     nlinarith only [h,le,show 0<(4:ℕ)^n by positivity,Nat.zero_le (n*4^n)]
   | succ w hw ih =>
     have hr (a:ℕ) : deviation n (2^w+a)^2=deviation n a^2 := by
-      have hm : (2^w+a)%2^w=a%2^w := by rw [Nat.add_mod,Nat.mod_self,Nat.zero_add,mod_mod]
+      have hm : (2^w+a)%2^w=a%2^w := by rw [Nat.add_mod,Nat.mod_self,zero_add,mod_mod]
       unfold deviation
       rw [shorts_mod hw hm]
     rw [cube_repeat w _ hr,pow_succ' 2 w]
@@ -5731,13 +5720,13 @@ private theorem square_deviation_bound (n w:ℕ) (hw : 2*n≤w) :
 def lowWords (w i:ℕ) : Finset ℕ :=
   (range i).image (fun j => β j%2^w)
 
-private theorem lowWords_subset (w i:ℕ) : lowWords w i ⊆ range (2^w) := by
+private lemma lowWords_subset (w i:ℕ) : lowWords w i ⊆ range (2^w) := by
   intro a ha
   obtain ⟨j,_,rfl⟩ := mem_image.mp ha
   exact mem_range.mpr (mod_lt _ (by positivity))
 
-private theorem representative_sum (w i n:ℕ) (hw : 2*n≤w) :
-    (∑ a ∈ lowWords w i, σ n a) ≤ n*(F i+n) := by
+private lemma representative_sum (w i n:ℕ) (hw : 2*n≤w) :
+    (∑ a ∈ lowWords w i, σ n a)≤n*(F i+n) := by
   have hf (v:ℕ) : σ n (v%2^w)=σ n v := shorts_mod hw (mod_mod ..)
   apply le_trans _ (sliding_short_sum n i)
   rw [← low_histogram w i _ hf]
@@ -5753,50 +5742,50 @@ theorem support_inequality (w i n:ℕ) (hw : 2*n≤w) :
   let A := lowWords w i
   have hA : A.card ≤ i := (card_image_le (s:=range i)
     (f:=fun j => β j%2^w)).trans_eq (card_range i)
-  have hh : n*A.card ≤ (∑ a ∈ A, deviation n a)+3*(∑ a ∈ A, σ n a) := by
+  have hh : n*A.card≤(∑ a ∈ A, deviation n a)+3*(∑ a ∈ A, σ n a) := by
     rw [mul_sum,← sum_add_distrib]
     calc
-      _ = ∑ _a ∈ A, n := by simp [Nat.mul_comm]
-      _ ≤ _ := sum_le_sum (fun a _ => by unfold deviation; omega)
+      _=∑ _a ∈ A,n := by simp [mul_comm]
+      _≤_ := sum_le_sum (fun a _ => by unfold deviation; omega)
   have hc := sum_mul_sq_le_sq_mul_sq A (fun _ => (1:ℕ)) (deviation n)
   simp only [one_mul,one_pow,sum_const,smul_eq_mul,mul_one] at hc
   have ht := representative_sum w i n hw
-  change (∑ a ∈ A, σ n a) ≤ _ at ht
-  change (n*A.card-3*(n*(F i+n)))^2 ≤ _
+  change (∑ a ∈ A, σ n a)≤_ at ht
+  change (n*A.card-3*(n*(F i+n)))^2≤_
   apply (pow_le_pow_left (show n*A.card-3*(n*(F i+n)) ≤
       ∑ a ∈ A, deviation n a by omega) 2).trans
   exact hc.trans (Nat.mul_le_mul hA
     ((sum_le_sum_of_subset (lowWords_subset w i)).trans (square_deviation_bound n w hw)))
 
-private theorem support_margin (w i n:ℕ) (hw : 2*n≤w)
-    (hn : 0<n) (hi : 8192*n ≤ i) (hscale : 262144*2^w ≤ n*i)
-    (h : 11*i ≤ 20*(lowWords w i).card) : 2*i+3 ≤ 11*F i := by
+private lemma support_margin (w i n:ℕ) (hw : 2*n≤w)
+    (hn : 0<n) (hi : 8192*n ≤ i) (hscale : 262144*2^w≤n*i)
+    (h : 11*i≤20*(lowWords w i).card) : 2*i+3≤11*F i := by
   let z := n*(lowWords w i).card-3*(n*(F i+n))
   have hh : z^2 ≤ i*(4*n*2^w) := support_inequality w i n hw
-  have hs : (256*z)^2 ≤ (n*i)^2 := by
+  have hs : (256*z)^2≤(n*i)^2 := by
     calc
-      _ ≤ 256^2*(i*(4*n*2^w)) := by rw [mul_pow]; exact Nat.mul_le_mul_left _ hh
-      _ = n*i*(262144*2^w) := by ring
-      _ ≤ n*i*(n*i) := Nat.mul_le_mul_left _ hscale
-      _ = _ := by ring
+      _≤256^2*(i*(4*n*2^w)) := by rw [mul_pow]; exact mul_le_left _ hh
+      _=n*i*(262144*2^w) := by ring
+      _≤n*i*(n*i) := mul_le_left _ hscale
+      _=_ := by ring
   rw [sq,sq,Nat.mul_self_le_mul_self_iff] at hs
-  have hlin : 256*(lowWords w i).card ≤ 768*(F i+n)+i := by
+  have hlin : 256*(lowWords w i).card≤768*(F i+n)+i := by
     apply Nat.le_of_mul_le_mul_left _ (by omega : 0<n)
-    have hh' : n*(lowWords w i).card ≤ z+3*(n*(F i+n)) := by dsimp [z]; omega
+    have hh' : n*(lowWords w i).card≤z+3*(n*(F i+n)) := by dsimp [z]; omega
     nlinarith only [hs,hh']
   omega
 
-private theorem support_grow {w v:ℕ} (i:ℕ) (hv : w≤v) :
-    (lowWords w i).card ≤ (lowWords v i).card := by
-  have he : (lowWords v i).image (·%2^w) = lowWords w i := by
+private lemma support_grow {w v:ℕ} (i:ℕ) (hv : w≤v) :
+    (lowWords w i).card≤(lowWords v i).card := by
+  have he : (lowWords v i).image (·%2^w)=lowWords w i := by
     simp only [lowWords,image_image,comp_def,
-      Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hv)]
+      Nat.mod_mod_of_dvd _ (pow_dvd 2 hv)]
   rw [← he]
   exact card_image_le
 
-private theorem support_lipschitz (w i j:ℕ) (h : i≤j) :
-    (lowWords w i).card ≤ (lowWords w j).card ∧
-    (lowWords w j).card ≤ (lowWords w i).card+(j-i) := by
+private lemma support_lipschitz (w i j:ℕ) (h : i≤j) :
+    (lowWords w i).card≤(lowWords w j).card ∧
+    (lowWords w j).card≤(lowWords w i).card+(j-i) := by
   refine ⟨card_le_card (image_mono _ (range_mono h)),?_⟩
   have hu : range j=range i ∪ (range (j-i)).map (addLeftEmbedding i) :=
     (congrArg range (Nat.add_sub_of_le h)).symm.trans (range_add_eq_union ..)
@@ -5811,8 +5800,8 @@ def sampleWidth (e:ℕ) := e+1+(log 2 e-22)
 
 /-- 71% distinct labels suffice, even with the rest concentrated. -/
 theorem density_of_distinct_words
-    (h : ∃ E : ℕ, ∀ e≥E, 71*2^e ≤ 100*(lowWords (sampleWidth e) (2^e)).card) :
-    Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, 71*2^e≤100*(lowWords (sampleWidth e) (2^e)).card) :
+    S0102 := by
   obtain ⟨E,hE⟩ := h
   let M := max E (2^22)
   apply density_of_fastCount_margin_three
@@ -5820,33 +5809,33 @@ theorem density_of_distinct_words
   let e := log 2 i
   have hp : 0<(2:ℕ)^M := by positivity
   have hlo : 2^e ≤ i := pow_log_le_self 2 (by omega)
-  have hhi : i < 2^(e+1) := lt_pow_succ_log_self (by decide) i
+  have hhi : i<2^(e+1) := lt_pow_log (by decide) i
   have he : M≤e := by
     by_contra! hh
     have := pow2_mono (show e+1≤M by omega)
     omega
   have hlarge : 2^22≤e := (le_max_right ..).trans he
   let w := sampleWidth (e+1)
-  have hg : sampleWidth e ≤ w := by
-    have hlog : log 2 e ≤ log 2 (e+1) := Nat.log_mono_right (Nat.le_succ e)
+  have hg : sampleWidth e≤w := by
+    have hlog : log 2 e≤log 2 (e+1) := Nat.log_mono_right (Nat.le_succ e)
     dsimp only [w,sampleWidth]; omega
   have h₁ := hE e ((le_max_left ..).trans he)
   have h₂ := hE (e+1) (by have := (le_max_left E (2^22)).trans he; omega)
   have h₃ := support_grow (2^e) hg
   have h₄ := (support_lipschitz w _ _ hlo).1
   have h₅ := (support_lipschitz w _ _ hhi.le).2
-  have hs : 11*i ≤ 20*(lowWords w i).card := by
-    change 71*2^(e+1) ≤ 100*(lowWords w (2^(e+1))).card at h₂
+  have hs : 11*i≤20*(lowWords w i).card := by
+    change 71*2^(e+1)≤100*(lowWords w (2^(e+1))).card at h₂
     rw [pow_succ' 2 e] at h₂ h₅ hhi
     omega
   let d := log 2 (e+1)-22
   let n := 2^(20+d)
-  have hn : 4*n ≤ e+1 := by
-    have hl : 22 ≤ log 2 (e+1) := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
+  have hn : 4*n≤e+1 := by
+    have hl : 22≤log 2 (e+1) := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
     calc
-      _ = 2^(2+(20+d)) := by rw [pow_add]; rfl
-      _ = 2^log 2 (e+1) := by congr 1; dsimp only [d]; omega
-      _ ≤ _ := pow_log_le_self _ (by omega)
+      _=2^(2+(20+d)) := by rw [pow_add]; rfl
+      _=2^log 2 (e+1) := by congr 1; dsimp only [d]; omega
+      _≤_ := pow_log_le_self _ (by omega)
   have heq : w=e+(2+d) := by dsimp only [w,sampleWidth,d]; omega
   apply support_margin w i n (by omega) (by dsimp only [n]; positivity) _ _ hs
   · have hh := quadratic_fits e (by omega)
@@ -5855,70 +5844,70 @@ theorem density_of_distinct_words
     dsimp only [n]
     rw [pow_add 2 20 d]
     calc
-      _ = (2^20*2^d)*2^e := by ring
-      _ ≤ _ := Nat.mul_le_mul_left _ hlo
+      _=(2^20*2^d)*2^e := by ring
+      _≤_ := mul_le_left _ hlo
 
 theorem density_of_fixed_extra_bits (c:ℕ)
-    (h : ∃ E : ℕ, ∀ e≥E, 71*2^e ≤ 100*(lowWords (e+c) (2^e)).card) :
-    Collatz.S.S0102 := by
+    (h : ∃ E : ℕ, ∀ e≥E, 71*2^e≤100*(lowWords (e+c) (2^e)).card) :
+    S0102 := by
   obtain ⟨E,hE⟩ := h
   apply density_of_distinct_words
   refine ⟨max E (2^(c+22)),fun e he => ?_⟩
-  have ht : 2^(c+22) ≤ e := (le_max_right ..).trans he
-  have hl : c+22 ≤ log 2 e := (le_log_iff_pow_le (by decide)
+  have ht : 2^(c+22)≤e := (le_max_right ..).trans he
+  have hl : c+22≤log 2 e := (le_log_iff_pow_le (by decide)
     (Nat.ne_of_gt (lt_of_lt_of_le (by positivity) ht))).mpr ht
-  exact (hE _ ((le_max_left ..).trans he)).trans (Nat.mul_le_mul_left _
+  exact (hE _ ((le_max_left ..).trans he)).trans (mul_le_left _
     (support_grow _ (by unfold sampleWidth; omega)))
 
 /-- Positions in classes of size above K. -/
 def crowded (w N K:ℕ) : Finset ℕ :=
-  (range N).filter fun j => K < lowVisits w N (β j%2^w)
+  (range N).filter fun j => K<lowVisits w N (β j%2^w)
 
-private def thinFlag (t a:ℕ) : ℕ := if σ (44*t) a < 9*t then 1 else 0
+private def thinFlag (t a:ℕ) : ℕ := if σ (44*t) a<9*t then 1 else 0
 
-private theorem thinFlag_mod (t v:ℕ) : thinFlag t (v%2^(88*t))=thinFlag t v := by
+private lemma thinFlag_mod (t v:ℕ) : thinFlag t (v%2^(88*t))=thinFlag t v := by
   unfold thinFlag
   rw [shorts_mod (k:=88*t) (by omega : 2*(44*t)≤88*t) (mod_mod ..)]
 
-private theorem thinFlag_sum (t:ℕ) :
-    cubeSum (88*t) (thinFlag t) ≤ 12*2^(87*t) := by
+private lemma thinFlag_sum (t:ℕ) :
+    cubeSum (88*t) (thinFlag t)≤12*2^(87*t) := by
   let n := 44*t
-  have hs : 2^(35*t)*cubeSum (88*t) (thinFlag t) ≤ cubeSum (2*n) (digitWeight n) := by
+  have hs : 2^(35*t)*cubeSum (88*t) (thinFlag t)≤cubeSum (2*n) (digitWeight n) := by
     unfold cubeSum
     rw [mul_sum,show 2*n=88*t by dsimp [n]; omega]
     apply sum_le_sum
     intro a _
     unfold thinFlag digitWeight
     split
-    · rw [Nat.mul_one]
+    · rw [mul_one]
       exact pow2_mono (by dsimp [n]; omega)
-    · rw [Nat.mul_zero]; exact Nat.zero_le _
-  have num : (41:ℕ)^44 ≤ 6^44*2^35*2^87 := by decide +kernel
+    · rw [mul_zero]; exact Nat.zero_le _
+  have num : (41:ℕ)^44≤6^44*2^35*2^87 := by decide +kernel
   have hb := pow_le_pow_left num t
   rw [mul_pow,mul_pow,← pow_mul,← pow_mul,← pow_mul,← pow_mul] at hb
-  change 41^n ≤ 6^n*2^(35*t)*2^(87*t) at hb
+  change 41^n≤6^n*2^(35*t)*2^(87*t) at hb
   apply Nat.le_of_mul_le_mul_left _ (show 0<6^n*2^(35*t) by positivity)
-  rw [Nat.mul_assoc (6^n)]
-  exact (Nat.mul_le_mul_left _ hs).trans ((uniform_weight_bound n).trans
-    ((Nat.mul_le_mul_left 12 hb).trans_eq (by ring)))
+  rw [mul_assoc (6^n)]
+  exact (mul_le_left _ hs).trans ((uniform_weight_bound n).trans
+    ((mul_le_left 12 hb).trans_eq (by ring)))
 
-private theorem visits_refine {w e:ℕ} (he : e≤w) (N v:ℕ) :
-    lowVisits w N (v%2^w) ≤ lowVisits e N (v%2^e) := by
+private lemma visits_refine {w e:ℕ} (he : e≤w) (N v:ℕ) :
+    lowVisits w N (v%2^w)≤lowVisits e N (v%2^e) := by
   apply card_le_card
   intro j hj
   obtain ⟨hj,h⟩ := mem_filter.mp hj
-  exact mem_filter.mpr ⟨hj,ModEq.of_dvd (Nat.pow_dvd_pow 2 he) h⟩
+  exact mem_filter.mpr ⟨hj,ModEq.of_dvd (pow_dvd 2 he) h⟩
 
-private theorem thin_position_bound (e N K t:ℕ) (he : e≤88*t) :
+private lemma thin_position_bound (e N K t:ℕ) (he : e≤88*t) :
     (∑ j ∈ range N, thinFlag t (β j)) ≤
       (crowded e N K).card+K*(12*2^(87*t)) := by
   let w := 88*t
-  let f := fun a => if lowVisits w N (a%2^w) ≤ K then thinFlag t a else 0
-  have hf (a:ℕ) : f (a%2^w) = f a := by
+  let f := fun a => if lowVisits w N (a%2^w)≤K then thinFlag t a else 0
+  have hf (a:ℕ) : f (a%2^w)=f a := by
     simp only [f,w,mod_mod,thinFlag_mod]
-  have small : (∑ j ∈ range N, f (β j)) ≤ K*(12*2^(87*t)) := by
+  have small : (∑ j ∈ range N, f (β j))≤K*(12*2^(87*t)) := by
     rw [← low_histogram w N _ hf]
-    apply le_trans _ (Nat.mul_le_mul_left K (thinFlag_sum t))
+    apply le_trans _ (mul_le_left K (thinFlag_sum t))
     unfold cubeSum
     rw [mul_sum]
     apply sum_le_sum
@@ -5927,8 +5916,8 @@ private theorem thin_position_bound (e N K t:ℕ) (he : e≤88*t) :
     dsimp only [f]
     rw [mod_eq_of_lt hw]
     split
-    · exact Nat.mul_le_mul_right _ ‹_›
-    · rw [Nat.mul_zero]; omega
+    · exact mul_le_right _ ‹_›
+    · rw [mul_zero]; omega
   apply le_trans _ (Nat.add_le_add_left small _)
   unfold crowded
   rw [card_filter,← sum_add_distrib]
@@ -5939,20 +5928,20 @@ private theorem thin_position_bound (e N K t:ℕ) (he : e≤88*t) :
   · rename_i hn
     have hl := (visits_refine he N (β j)).trans (not_lt.mp hn)
     dsimp only [f]
-    rw [ite_eq_left hl,Nat.zero_add]
+    rw [ite_eq_left hl,zero_add]
 
-private theorem thin_short_budget (i t:ℕ) (ht : 0<t) :
-    9*i ≤ 9*(∑ j ∈ range i, thinFlag t (β j))+44*(F i+44*t) := by
-  have hs : 9*t*i ≤ 9*t*(∑ j ∈ range i, thinFlag t (β j)) +
+private lemma thin_short_budget (i t:ℕ) (ht : 0<t) :
+    9*i≤9*(∑ j ∈ range i, thinFlag t (β j))+44*(F i+44*t) := by
+  have hs : 9*t*i≤9*t*(∑ j ∈ range i, thinFlag t (β j)) +
       ∑ j ∈ range i, σ (44*t) (β j) := by
     rw [mul_sum,← sum_add_distrib]
     calc
-      _ = ∑ _j ∈ range i, 9*t := by simp [Nat.mul_comm]
-      _ ≤ _ := by
+      _=∑ _j ∈ range i,9*t := by simp [mul_comm]
+      _≤_ := by
         apply sum_le_sum
         intro j _
         unfold thinFlag
-        split <;> simp only [Nat.mul_one,Nat.mul_zero] <;> omega
+        split <;> simp only [mul_one,mul_zero] <;> omega
   have hh := sliding_short_sum (44*t) i
   apply Nat.le_of_mul_le_mul_left _ ht
   nlinarith only [hs,hh]
@@ -5960,16 +5949,16 @@ private theorem thin_short_budget (i t:ℕ) (ht : 0<t) :
 /-- Allow arbitrary multiplicities on 1/19 of the positions. -/
 theorem fastCount_of_few_crowded (e i:ℕ) (he : 100000≤e)
     (h₁ : 2^e≤2*i) (h₂ : i≤2^e)
-    (hc : 19*(crowded e (2^e) (2^(e/100))).card ≤ 2^e) :
-    2*i+3 ≤ 11*F i := by
+    (hc : 19*(crowded e (2^e) (2^(e/100))).card≤2^e) :
+    2*i+3≤11*F i := by
   let t := (e+87)/88
   have htop : 0<t ∧ e≤88*t ∧ t≤e ∧ 14+e/100+87*t≤e := by dsimp only [t]; omega
-  have hbound : 1024*(2^(e/100)*(12*2^(87*t))) ≤ 2^e := by
+  have hbound : 1024*(2^(e/100)*(12*2^(87*t)))≤2^e := by
     calc
-      _ = (1024*12)*(2^(e/100)*2^(87*t)) := by ring
-      _ ≤ 2^14*(2^(e/100)*2^(87*t)) := Nat.mul_le_mul_right _ (by decide)
-      _ = 2^(14+e/100+87*t) := by rw [pow_add,pow_add]; ring
-      _ ≤ _ := pow2_mono htop.2.2.2
+      _=(1024*12)*(2^(e/100)*2^(87*t)) := by ring
+      _≤2^14*(2^(e/100)*2^(87*t)) := mul_le_right _ (by decide)
+      _=2^(14+e/100+87*t) := by rw [pow_add,pow_add]; ring
+      _≤_ := pow2_mono htop.2.2.2
   have hu := thin_position_bound e (2^e) (2^(e/100)) t htop.2.1
   have hl : (∑ j ∈ range i, thinFlag t (β j)) ≤
       ∑ j ∈ range (2^e), thinFlag t (β j) :=
@@ -5981,8 +5970,8 @@ theorem fastCount_of_few_crowded (e i:ℕ) (he : 100000≤e)
   have := thin_short_budget i t htop.1
   omega
 
-theorem crowded_mass_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
-    ∃ e≥E, 2^e < 19*(crowded e (2^e) (2^(e/100))).card := by
+theorem crowded_mass_of_failure (h : ¬ S0102) (E:ℕ) :
+    ∃ e≥E, 2^e<19*(crowded e (2^e) (2^(e/100))).card := by
   by_contra! hs
   apply h
   let M := max E 100000
@@ -5991,7 +5980,7 @@ theorem crowded_mass_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
   have hp : 0<(2:ℕ)^M := by positivity
   let d := log 2 i
   have hl : 2^d ≤ i := pow_log_le_self 2 (by omega)
-  have hu : i < 2^(d+1) := lt_pow_succ_log_self (by decide) i
+  have hu : i<2^(d+1) := lt_pow_log (by decide) i
   have he : M≤d+1 := by
     by_contra! hh
     have := pow2_mono hh.le
@@ -6001,16 +5990,16 @@ theorem crowded_mass_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
 
 /-- Ignore the most recent D positions. -/
 def distantRepeats (w N K D:ℕ) : Finset ℕ :=
-  (range N).filter fun j => K < lowVisits w (j-D) (β j%2^w)
+  (range N).filter fun j => K<lowVisits w (j-D) (β j%2^w)
 
-private theorem first_entries (A : Finset ℕ) (K D:ℕ)
-    (h : ∀ i ∈ A, (A.filter fun j => j < i-D).card ≤ K) :
-    A.card ≤ K+D+1 := by
+private lemma first_entries (A : Finset ℕ) (K D:ℕ)
+    (h : ∀ i ∈ A, (A.filter fun j => j < i-D).card≤K) :
+    A.card≤K+D+1 := by
   by_cases ha : A.Nonempty
   · let b := A.max' ha
-    have hu : A ⊆ (A.filter fun j => j < b-D) ∪ Icc (b-D) b := by
+    have hu : A ⊆ (A.filter fun j => j<b-D) ∪ Icc (b-D) b := by
       intro j hj
-      by_cases hl : j < b-D
+      by_cases hl : j<b-D
       · exact mem_union_left _ (mem_filter.mpr ⟨hj,hl⟩)
       · exact mem_union_right _ (mem_Icc.mpr ⟨not_lt.mp hl,le_max' A j hj⟩)
     have := (card_le_card hu).trans (card_union_le ..)
@@ -6019,33 +6008,33 @@ private theorem first_entries (A : Finset ℕ) (K D:ℕ)
     omega
   · simp [not_nonempty_iff_eq_empty.mp ha]
 
-private theorem charge_crowd {w N H L:ℕ} {A : Finset ℕ}
+private lemma charge_crowd {w N H L:ℕ} {A : Finset ℕ}
     (ha : A ⊆ crowded w N H)
-    (hl : ∀ a, (A.filter fun j => β j%2^w = a).card ≤ L) :
-    H*A.card ≤ N*L := by
+    (hl : ∀ a, (A.filter fun j => β j%2^w=a).card≤L) :
+    H*A.card≤N*L := by
   calc
-    _ = ∑ _j ∈ A, H := by simp [mul_comm]
-    _ ≤ ∑ j ∈ A, lowVisits w N (β j%2^w) := by
+    _=∑ _j ∈ A,H := by simp [mul_comm]
+    _≤∑ j ∈ A, lowVisits w N (β j%2^w) := by
       apply sum_le_sum
       intro j hj
       exact (mem_filter.mp (ha hj)).2.le
-    _ = ∑ i ∈ range N, (A.filter fun j => β j%2^w = β i%2^w).card := by
+    _=∑ i ∈ range N, (A.filter fun j => β j%2^w=β i%2^w).card := by
       simp only [lowVisits,card_filter]
       rw [sum_comm]
       simp only [eq_comm]
-    _ ≤ ∑ _i ∈ range N, L := sum_le_sum fun i _ => hl _
-    _ = _ := by simp
+    _≤∑ _i ∈ range N, L := sum_le_sum fun i _ => hl _
+    _=_ := by simp
 
 /-- At most K+D+1 exceptions per class. -/
 theorem distant_exception_bound (w N H K D:ℕ) :
-    H*((crowded w N H) \ (distantRepeats w N K D)).card ≤ N*(K+D+1) := by
+    H*((crowded w N H) \ (distantRepeats w N K D)).card≤N*(K+D+1) := by
   apply charge_crowd sdiff_subset
   intro a
   apply first_entries
   intro i hi
   obtain ⟨hi,he⟩ := mem_filter.mp hi
   obtain ⟨hh,hn⟩ := mem_sdiff.mp hi
-  have hl : lowVisits w (i-D) a ≤ K := by
+  have hl : lowVisits w (i-D) a≤K := by
     by_contra! h
     exact hn (mem_filter.mpr ⟨(mem_filter.mp hh).1,by rwa [he]⟩)
   apply le_trans _ hl
@@ -6054,56 +6043,56 @@ theorem distant_exception_bound (w N H K D:ℕ) :
   obtain ⟨hj,lt⟩ := mem_filter.mp hj
   exact mem_filter.mpr ⟨mem_range.mpr lt,(mem_filter.mp hj).2⟩
 
-theorem distant_repeats_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
+theorem distant_repeats_of_failure (h : ¬ S0102) (E:ℕ) :
     ∃ e≥E, let K := 2^(e/100-10)
-           2^e < 20*(distantRepeats e (2^e) K K).card := by
+           2^e<20*(distantRepeats e (2^e) K K).card := by
   obtain ⟨e,he,hc⟩ := crowded_mass_of_failure h (max E 1100)
   refine ⟨e,(le_max_left ..).trans he,?_⟩
-  have he' : 1100 ≤ e := (le_max_right ..).trans he
+  have he' : 1100≤e := (le_max_right ..).trans he
   let K := 2^(e/100-10)
   let A := crowded e (2^e) (2^(e/100))
   let B := distantRepeats e (2^e) K K
-  have hs : 400*(K+K+1) ≤ 2^(e/100) := by
-    have hk : 2 ≤ K := Nat.le_self_pow (by omega : e/100-10 ≠ 0) 2
-    have hh : 2^(e/100) = 1024*K := by
-      rw [show e/100 = 10+(e/100-10) by omega,pow_add]
+  have hs : 400*(K+K+1)≤2^(e/100) := by
+    have hk : 2≤K := Nat.le_self_pow (by omega : e/100-10≠0) 2
+    have hh : 2^(e/100)=1024*K := by
+      rw [show e/100=10+(e/100-10) by omega,pow_add]
       rfl
     omega
-  have hx : 400*(A \ B).card ≤ 2^e := by
+  have hx : 400*(A \ B).card≤2^e := by
     apply Nat.le_of_mul_le_mul_left _ (by omega : 0<K+K+1)
     calc
-      _ = 400*(K+K+1)*(A \ B).card := by ring
-      _ ≤ 2^(e/100)*(A \ B).card := Nat.mul_le_mul_right _ hs
-      _ ≤ _ := (distant_exception_bound ..).trans_eq (Nat.mul_comm ..)
-  have hu : A.card ≤ (A \ B).card+B.card := by
+      _=400*(K+K+1)*(A \ B).card := by ring
+      _≤2^(e/100)*(A \ B).card := mul_le_right _ hs
+      _≤_ := (distant_exception_bound ..).trans_eq (mul_comm ..)
+  have hu : A.card≤(A \ B).card+B.card := by
     calc
-      _ ≤ ((A \ B) ∪ B).card := card_le_card fun j hj =>
+      _≤((A \ B) ∪ B).card := card_le_card fun j hj =>
         mem_union.mpr (or_iff_not_imp_right.mpr fun hn => mem_sdiff.mpr ⟨hj,hn⟩)
-      _ ≤ _ := card_union_le ..
-  change 2^e < 19*A.card at hc
-  change 2^e < 20*B.card
+      _≤_ := card_union_le ..
+  change 2^e<19*A.card at hc
+  change 2^e<20*B.card
   omega
 
-theorem disjoint_copies_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
-    ∃ e≥E, ∃ A : Finset ℕ, A ⊆ range (2^e) ∧ 2^e < 20*A.card ∧
-      ∀ i ∈ A, ∃ T : Finset ℕ, 2^(e/100-10)/e < T.card ∧
-        (∀ j ∈ T, j+e < i ∧ β j%2^e = β i%2^e ∧
-          ∀ d < e/2, β (j+d)%4 = β (i+d)%4) ∧
+theorem disjoint_copies_of_failure (h : ¬ S0102) (E:ℕ) :
+    ∃ e≥E, ∃ A : Finset ℕ, A ⊆ range (2^e) ∧ 2^e<20*A.card ∧
+      ∀ i ∈ A, ∃ T : Finset ℕ, 2^(e/100-10)/e<T.card ∧
+        (∀ j ∈ T, j+e < i ∧ β j%2^e=β i%2^e ∧
+          ∀ d<e/2, β (j+d)%4=β (i+d)%4) ∧
         ∀ j ∈ T, ∀ k ∈ T, j<k → j+e≤k := by
   obtain ⟨e,he,hc⟩ := distant_repeats_of_failure h (max E 4200)
-  have he' : 4200 ≤ e := (le_max_right ..).trans he
+  have he' : 4200≤e := (le_max_right ..).trans he
   let K := 2^(e/100-10)
-  have hk : e ≤ K := by
+  have hk : e≤K := by
     have hf := quadratic_fits (e/100-10) (by omega)
-    have hh : e ≤ 100*(e/100-10)+1100 := by omega
+    have hh : e≤100*(e/100-10)+1100 := by omega
     have hz : 32≤e/100-10 := by omega
     unfold K
     generalize e/100-10=z at hf hh hz ⊢
     nlinarith only [hf,hh,hz]
   refine ⟨e,(le_max_left ..).trans he,distantRepeats e (2^e) K K,filter_subset _ _,hc,?_⟩
   intro i hi
-  let S := (range (i-K)).filter fun j => β j%2^e = β i%2^e
-  have hS : K < S.card := (mem_filter.mp hi).2
+  let S := (range (i-K)).filter fun j => β j%2^e=β i%2^e
+  have hS : K<S.card := (mem_filter.mp hi).2
   obtain ⟨r,_,hr⟩ := exists_lt_card_fiber_of_mul_lt_card_of_maps_to
     (s:=S) (t:=range e) (f:=fun j => j%e) (n:=K/e)
     (fun _ _ => mem_range.mpr (mod_lt _ (by omega)))
@@ -6121,24 +6110,24 @@ theorem disjoint_copies_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
 
 /-- Discard the first K occurrences per color and word after the cutoff R. -/
 theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ → α)
-    (w N H K R:ℕ) (hf : ∀ i < N, f i ∈ C) (hh : 400*(C.card*(K+R+1)) ≤ H)
-    (hc : N < 19*(crowded w N H).card) :
-    ∃ A ⊆ range N, N < 20*A.card ∧
-      ∀ i ∈ A, ∃ T : Finset ℕ, K < T.card ∧ ∀ j ∈ T, R≤j ∧ j < i ∧ f j=f i ∧
-        β j%2^w = β i%2^w := by
+    (w N H K R:ℕ) (hf : ∀ i<N, f i ∈ C) (hh : 400*(C.card*(K+R+1))≤H)
+    (hc : N<19*(crowded w N H).card) :
+    ∃ A ⊆ range N, N<20*A.card ∧
+      ∀ i ∈ A, ∃ T : Finset ℕ, K<T.card ∧ ∀ j ∈ T, R≤j ∧ j < i ∧ f j=f i ∧
+        β j%2^w=β i%2^w := by
   let S := crowded w N H
   let past := fun i => (Ico R i).filter fun j =>
-    f j=f i ∧ β j%2^w = β i%2^w
+    f j=f i ∧ β j%2^w=β i%2^w
   let A := S.filter fun i => K<(past i).card
   let B := S \ A
-  have hb : H*B.card ≤ N*(C.card*(K+R+1)) := by
+  have hb : H*B.card≤N*(C.card*(K+R+1)) := by
     apply charge_crowd (show B⊆S from sdiff_subset)
     intro a
     let U := B.filter fun j => β j%2^w=a
     have hm : Set.MapsTo f (↑U) (↑C) := fun j hj =>
       hf j (mem_range.mp (mem_filter.mp
         (mem_sdiff.mp (mem_filter.mp hj).1).1).1)
-    change U.card ≤ _
+    change U.card≤_
     rw [card_eq_sum_card_fiberwise hm]
     apply le_trans (sum_le_sum (g:=fun _ => K+R+1) ?_) (by simp)
     intro c _
@@ -6146,7 +6135,7 @@ theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ
     intro i hi
     obtain ⟨hi,hi'⟩ := mem_filter.mp hi
     obtain ⟨hi,he⟩ := mem_filter.mp hi
-    have hsmall : (past i).card ≤ K := by
+    have hsmall : (past i).card≤K := by
       by_contra! hn
       exact (mem_sdiff.mp hi).2 (mem_filter.mpr ⟨(mem_sdiff.mp hi).1,hn⟩)
     let V := (U.filter fun j => f j=c).filter fun j => j < i
@@ -6161,20 +6150,20 @@ theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ
             (mem_filter.mp hj).2.trans he.symm⟩)
     have hs := (card_le_card sub).trans (card_union_le ..)
     rw [card_range] at hs
-    change V.card ≤ _
+    change V.card≤_
     omega
-  have hl : 400*B.card ≤ N := by
+  have hl : 400*B.card≤N := by
     by_cases hp : C.card*(K+R+1)=0
-    · have hN : N ≠ 0 := by intro hn; subst N; simp [crowded] at hc
+    · have hN : N≠0 := by intro hn; subst N; simp [crowded] at hc
       have := card_pos.mpr (show C.Nonempty from ⟨_,hf 0 (by omega)⟩)
       exact ((Nat.ne_of_gt (Nat.mul_pos this (by omega))) hp).elim
     apply Nat.le_of_mul_le_mul_left _ (Nat.pos_of_ne_zero hp)
     calc
-      _ = 400*(C.card*(K+R+1))*B.card := by ring
-      _ ≤ H*B.card := Nat.mul_le_mul_right _ hh
-      _ ≤ _ := hb.trans_eq (Nat.mul_comm ..)
+      _=400*(C.card*(K+R+1))*B.card := by ring
+      _≤H*B.card := mul_le_right _ hh
+      _≤_ := hb.trans_eq (mul_comm ..)
   have hs : B.card+A.card=S.card := card_sdiff_add_card_eq_card (filter_subset _ _)
-  change N < 19*S.card at hc
+  change N<19*S.card at hc
   refine ⟨A,fun j hj => (mem_filter.mp (mem_filter.mp hj).1).1,by omega,?_⟩
   intro i hi
   refine ⟨past i,(mem_filter.mp hi).2,?_⟩
@@ -6183,36 +6172,36 @@ theorem colored_recurrence {α : Type} [DecidableEq α] (C : Finset α) (f : ℕ
   exact ⟨(mem_Ico.mp hj).1,(mem_Ico.mp hj).2,he⟩
 
 /-- Align at the leading one. -/
-def leading (w i:ℕ) := prefixWord i >>> (F i+2-w)
+def leading (w i:ℕ) := U₇ i >>> (F i+2-w)
 
-private theorem leading_width {w i:ℕ} (hw : 0<w) (hi : w≤F i+2) :
-    2^(w-1) ≤ leading w i ∧ leading w i < 2^w := by
-  have hl : 2 ≤ prefixWord i >>> F i := by
+private lemma leading_width {w i:ℕ} (hw : 0<w) (hi : w≤F i+2) :
+    2^(w-1)≤leading w i ∧ leading w i<2^w := by
+  have hl : 2≤U₇ i >>> F i := by
     have hs := prefix_transport 0 i
-    rw [Nat.zero_add,show F 0=0 by rfl,Nat.sub_zero,show prefixWord 0=3 by decide] at hs
+    rw [zero_add,show F 0=0 by rfl,Nat.sub_zero,show U₇ 0=3 by decide] at hs
     have h : Λ^[i] 3=2 ∨ Λ^[i] 3=3 := by
       clear hi hs
       induction i with
       | zero => exact Or.inr rfl
       | succ i ih =>
-        rw [iterate_succ_apply']
+        rw [iter_succ']
         rcases ih with h|h <;> rw [h] <;> decide
     omega
-  rw [shiftRight_eq_div_pow,Nat.le_div_iff_mul_le (by positivity)] at hl
+  rw [shr_div,Nat.le_div_iff_mul_le (by positivity)] at hl
   unfold leading
-  rw [shiftRight_eq_div_pow,Nat.le_div_iff_mul_le (by positivity),
+  rw [shr_div,Nat.le_div_iff_mul_le (by positivity),
     Nat.div_lt_iff_lt_mul (by positivity),← pow_add,← pow_add,
     show w-1+(F i+2-w)=F i+1 by omega,
     show w+(F i+2-w)=F i+2 by omega,pow_succ' 2 (F i)]
   exact ⟨hl,xor_lt_two_pow (word_width i) (Nat.one_lt_two_pow (by omega))⟩
 
-/-- The top w bits have exact period the least power of two ≥ w. -/
-theorem leading_eq_iff {w b i j:ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
+/-- The top w bits have exact period the least power of two≥w. -/
+theorem leading_eq_iff {w b i j:ℕ} (h₁ : 2^b<w) (h₂ : w≤2^(b+1))
     (hj : w≤F j+2) (hji : j ≤ i) :
-    leading w i = leading w j ↔ 2^(b+1) ∣ i-j := by
+    leading w i=leading w j ↔ 2^(b+1) ∣ i-j := by
   have ht := prefix_transport j (i-j)
   rw [Nat.add_sub_of_le hji] at ht
-  have he : leading w i = Λ^[i-j] (leading w j) := by
+  have he : leading w i=Λ^[i-j] (leading w j) := by
     have := fastCount_mono hji
     unfold leading
     rw [show F i+2-w=F i-F j+(F j+2-w) by omega,
@@ -6224,7 +6213,7 @@ theorem leading_eq_iff {w b i j:ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
   have hk' : k=b+1 := by
     by_contra! hn
     have hd : IsPeriodicPt Λ (2^b) (leading w j) :=
-      isPeriodicPt_iff_minimalPeriod_dvd.mpr (hm ▸ Nat.pow_dvd_pow 2 (by omega : k≤b))
+      isPeriodicPt_iff_minimalPeriod_dvd.mpr (hm ▸ pow_dvd 2 (by omega : k≤b))
     exact (not_lt.mpr ((pow2_mono
       (by omega : 2^b≤w-1)).trans hl)) ((linear_period_iff b _).mp hd)
   rw [he]
@@ -6234,31 +6223,31 @@ theorem leading_eq_iff {w b i j:ℕ} (h₁ : 2^b < w) (h₂ : w≤2^(b+1))
 /-- Equal high and low parts cannot cover a flat word. -/
 theorem flat_gap_bound {w b i j:ℕ} (hji : j < i) (hf : F i=F j)
     (hd : 2^b ∣ i-j) (hw : β j%2^w=β i%2^w) :
-    w+2^b < F j+2 := by
+    w+2^b<F j+2 := by
   by_contra! hn
-  have hu : prefixWord j >>> w < 2^(2^b) := by
-    rw [shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (by positivity),← pow_add,add_comm]
+  have hu : U₇ j >>> w<2^(2^b) := by
+    rw [shr_div,Nat.div_lt_iff_lt_mul (by positivity),← pow_add,add_comm]
     exact (xor_lt_two_pow (word_width j) (Nat.one_lt_two_pow (by omega))).trans_le
       (pow2_mono hn)
   have ht := prefix_transport j (i-j)
   rw [Nat.add_sub_of_le hji.le,hf,Nat.sub_self,Nat.shiftRight_zero] at ht
   obtain ⟨d,hd⟩ := hd
-  have he : prefixWord j >>> w=prefixWord i >>> w := by
+  have he : U₇ j >>> w=U₇ i >>> w := by
     rw [ht,iter_shift,hd,iterate_mul,iterate_fixed (linear_period hu)]
-  rw [shiftRight_eq_div_pow,shiftRight_eq_div_pow] at he
-  have hl : prefixWord j%2^w=prefixWord i%2^w := by
-    simp only [prefixWord,xor_mod_two_pow,(boundary_low_iff w _ _).mp hw]
-  have hh := Nat.mod_add_div (prefixWord j) (2^w)
+  rw [shr_div,shr_div] at he
+  have hl : U₇ j%2^w=U₇ i%2^w := by
+    simp only [U₇,xor_mod,(boundary_low_iff w _ _).mp hw]
+  have hh := Nat.mod_add_div (U₇ j) (2^w)
   rw [hl,he,Nat.mod_add_div] at hh
-  unfold prefixWord at hh
-  rw [S0018Aux.xor_comm _ 1,S0018Aux.xor_comm (W j) 1] at hh
+  unfold U₇ at hh
+  rw [xor_comm₇ _ 1,xor_comm₇ (W j) 1] at hh
   exact hji.ne (wordAt_injective (xor_cancel_left hh)).symm
 
 /-- Simultaneous returns at both ends for over 5% of positions. -/
-theorem aligned_returns_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
+theorem aligned_returns_of_failure (h : ¬ S0102) (E:ℕ) :
     ∃ e≥E, let q := 2^(e/600)
-           ∃ A ⊆ range (2^e), 2^e < 20*A.card ∧
-             ∀ i ∈ A, ∃ T : Finset ℕ, q^2 < T.card ∧ ∀ j ∈ T,
+           ∃ A ⊆ range (2^e), 2^e<20*A.card ∧
+             ∀ i ∈ A, ∃ T : Finset ℕ, q^2<T.card ∧ ∀ j ∈ T,
                q^2≤j ∧ j < i ∧ q*(i-j)<2^e ∧ q ∣ i-j ∧ q ∣ F i-F j ∧
                leading q j=leading q i ∧ β j%2^e=β i%2^e := by
   obtain ⟨e,he,hc⟩ := crowded_mass_of_failure h (max E 6600)
@@ -6277,15 +6266,15 @@ theorem aligned_returns_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
     intro i hi
     simp only [f,C,mem_product,mem_range,Nat.div_lt_iff_lt_mul hl,hn]
     exact ⟨hi,mod_lt _ hp,mod_lt _ hp⟩
-  have hb : 400*(C.card*(q^2+q^2+1)) ≤ 2^(e/100) := by
+  have hb : 400*(C.card*(q^2+q^2+1))≤2^(e/100) := by
     simp only [C,card_product,card_range]
     calc
-      _ ≤ 1200*q^5 := by
+      _≤1200*q^5 := by
         have ht : q^2+q^2+1≤3*q^2 := by nlinarith
-        nlinarith only [Nat.mul_le_mul_left (q^3) ht]
-      _ ≤ q*q^5 := Nat.mul_le_mul_right _ (by omega)
-      _ = 2^(6*m) := by rw [Nat.mul_comm 6,pow_mul]; dsimp [q]; ring
-      _ ≤ _ := pow2_mono hm.2.1
+        nlinarith only [mul_le_left (q^3) ht]
+      _≤q*q^5 := mul_le_right _ (by omega)
+      _=2^(6*m) := by rw [mul_comm 6,pow_mul]; dsimp [q]; ring
+      _≤_ := pow2_mono hm.2.1
   obtain ⟨A,ha,ht,hs⟩ := colored_recurrence C f e (2^e) _ (q^2) (q^2) hf hb hc
   refine ⟨e,(le_max_left ..).trans he,A,ha,ht,?_⟩
   intro i hi
@@ -6314,26 +6303,26 @@ theorem aligned_returns_of_failure (h : ¬ Collatz.S.S0102) (E:ℕ) :
     ((leading_eq_iff hhalf hpow.ge hwidth hji.le).mpr (by rwa [hpow])).symm,hw⟩
 
 /-- Repetition costs short blocks, with a penalty on flat intervals. -/
-theorem repeat_cost {i j n b:ℕ} (hij : i < j) (hd : 2^b ∣ j-i)
+theorem repeat_cost {i j n b:ℕ} (hij : i<j) (hd : 2^b ∣ j-i)
     (h : ∀ d≤n, β (i+d)%4=β (j+d)%4) :
-    2*n+1+(if F i=F j then 2^b else 0) ≤ F (j+n) := by
-  let w := bitsUsed n (β j)+2
+    2*n+1+(if F i=F j then 2^b else 0)≤F (j+n) := by
+  let w := μ n (β j)+2
   have hw : β i%2^w=β j%2^w := by
     symm
     apply (digit_prefix_iff n _ _).mp
     intro d he
     have ht (x:ℕ) : β (x+d)=δ^[d] (β x) := by
-      rw [boundary_orbit,boundary_orbit,Nat.add_comm,iterate_add_apply]
+      rw [boundary_orbit,boundary_orbit,add_comm,iter_add]
     rw [← ht,← ht,h d he]
   have hb := bitsUsed_orbit n j
   split
   · rename_i he
     have := flat_gap_bound hij he.symm hd hw
     dsimp [w] at this; omega
-  · have hlt : w < F j+2 := by
+  · have hlt : w<F j+2 := by
       by_contra! hn
       have hu := (boundary_low_iff w _ _).mp hw
-      have hs (x:ℕ) (hx : x≤j) : W x < 2^w :=
+      have hs (x:ℕ) (hx : x≤j) : W x<2^w :=
         (word_width x).trans_le (pow2_mono (by have := fastCount_mono hx; omega))
       rw [mod_eq_of_lt (hs i hij.le),mod_eq_of_lt (hs j le_rfl)] at hu
       exact hij.ne (wordAt_injective hu)
@@ -6353,7 +6342,7 @@ def lagMatches (w N d:ℕ) : Finset ℕ :=
 private def translated (w N a s:ℕ) :=
   ((range N).filter fun i => β i%2^w=a).image (·+s)
 
-private theorem overlap_bound (w N s t:ℕ) (hst : s≤t) :
+private lemma overlap_bound (w N s t:ℕ) (hst : s≤t) :
     (∑ a ∈ range (2^w), (translated w N a s ∩ translated w N a t).card) ≤
       (lagMatches w N (t-s)).card := by
   let f := fun i => β i%2^w
@@ -6375,7 +6364,7 @@ private theorem overlap_bound (w N s t:ℕ) (hst : s≤t) :
   rw [show i+(t-s)=j by omega]
   exact ⟨hi,mem_range.mp hj,ha.trans hb.symm⟩
 
-private theorem spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
+private lemma spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
     S.card^2*lowVisits w N a^2 ≤
       2*N*(∑ s ∈ S, ∑ t ∈ S, (translated w N a s ∩ translated w N a t).card) := by
   let I := range (2*N)
@@ -6387,8 +6376,8 @@ private theorem spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
     have := mem_range.mp (mem_filter.mp hi).1
     have := mem_range.mp (hs h)
     exact mem_range.mpr (by omega)
-  have he (s:ℕ) (h : s ∈ S) : ∑ x ∈ I, f x s = lowVisits w N a := by
-    have hh : (I.filter fun x => x ∈ U s) = U s := by
+  have he (s:ℕ) (h : s ∈ S) : ∑ x ∈ I, f x s=lowVisits w N a := by
+    have hh : (I.filter fun x => x ∈ U s)=U s := by
       ext x; simp; exact fun hx => hu s h hx
     unfold f
     rw [← card_filter,hh]
@@ -6398,7 +6387,7 @@ private theorem spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
   rw [sum_comm,sum_congr rfl he,sum_const,smul_eq_mul,mul_pow] at hc
   apply hc.trans
   rw [show I.card=2*N by simp [I]]
-  apply Nat.mul_le_mul_left
+  apply mul_le_left
   simp_rw [sq,sum_mul_sum]
   rw [sum_comm]
   apply sum_le_sum
@@ -6406,11 +6395,11 @@ private theorem spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
   rw [sum_comm]
   apply sum_le_sum
   intro t _
-  have hh : (I.filter fun x => x ∈ U s ∧ x ∈ U t) = U s ∩ U t := by
+  have hh : (I.filter fun x => x ∈ U s ∧ x ∈ U t)=U s ∩ U t := by
     ext x
     simp only [mem_filter,mem_inter]
     exact and_iff_right_of_imp fun hx => hu s h hx.1
-  change _ ≤ (U s ∩ U t).card
+  change _≤(U s ∩ U t).card
   rw [← hh,card_filter]
   apply sum_le_sum
   intro x _
@@ -6419,12 +6408,12 @@ private theorem spread_word (w N a:ℕ) (S : Finset ℕ) (hs : S ⊆ range N) :
 
 /-- Only the total overlap over shifts from each offset matters. -/
 theorem lag_sieve {w N K:ℕ} {S : Finset ℕ} (hs : S ⊆ range N)
-    (h : ∀ s ∈ S, (∑ t ∈ S with s≤t, (lagMatches w N (t-s)).card) ≤ K) :
-    S.card^2*lowCollisions w N ≤ 4*N*(S.card*K) := by
+    (h : ∀ s ∈ S, (∑ t ∈ S with s≤t, (lagMatches w N (t-s)).card)≤K) :
+    S.card^2*lowCollisions w N≤4*N*(S.card*K) := by
   let g := fun s t => ∑ a ∈ range (2^w),
     (translated w N a s ∩ translated w N a t).card
   let f := fun s t => if s≤t then (lagMatches w N (t-s)).card else 0
-  have hu : (∑ s ∈ S, ∑ t ∈ S, f s t) ≤ S.card*K := by
+  have hu : (∑ s ∈ S, ∑ t ∈ S, f s t)≤S.card*K := by
     rw [← smul_eq_mul,← sum_const]
     apply sum_le_sum
     intro s ha
@@ -6433,28 +6422,28 @@ theorem lag_sieve {w N K:ℕ} {S : Finset ℕ} (hs : S ⊆ range N)
   rw [mul_sum]
   apply le_trans (sum_le_sum fun a _ => spread_word w N a S hs)
   rw [← mul_sum,sum_comm,show 4*N*(S.card*K)=2*N*(S.card*K+S.card*K) by ring]
-  apply Nat.mul_le_mul_left
+  apply mul_le_left
   calc
-    _ ≤ ∑ s ∈ S, ∑ t ∈ S, (f s t+f t s) := by
+    _≤∑ s ∈ S, ∑ t ∈ S, (f s t+f t s) := by
       apply sum_le_sum
       intro s _
       rw [sum_comm]
       apply sum_le_sum
       intro t _
-      change g s t ≤ _
+      change g s t≤_
       unfold f
       rcases le_total s t with hl|hl
       · rw [ite_eq_left hl]; exact (overlap_bound w N s t hl).trans (Nat.le_add_right ..)
       · have he : g s t=g t s := by unfold g; simp_rw [inter_comm _ (translated w N _ t)]
         rw [he,ite_eq_left hl]; exact (overlap_bound w N t s hl).trans (Nat.le_add_left ..)
-    _ ≤ _ := by
+    _≤_ := by
       simp_rw [sum_add_distrib]
       exact Nat.add_le_add hu ((sum_comm ..).le.trans hu)
 
 /-- Failure forces large overlap sums for every offset set. -/
-theorem lag_mass_of_failure (h : ¬ Collatz.S.S0102) (B E:ℕ) :
+theorem lag_mass_of_failure (h : ¬ S0102) (B E:ℕ) :
     ∃ e≥E, ∀ S ⊆ range (2^e), 0<S.card → ∃ s ∈ S,
-      S.card*2^(e/45+B) < ∑ t ∈ S with s≤t, (lagMatches e (2^e) (t-s)).card := by
+      S.card*2^(e/45+B)<∑ t ∈ S with s≤t, (lagMatches e (2^e) (t-s)).card := by
   obtain ⟨e,he,hc⟩ := many_low_collisions_of_failure h (B+2) E
   refine ⟨e,he,?_⟩
   intro S hs hp
@@ -6467,8 +6456,8 @@ theorem lag_mass_of_failure (h : ¬ Collatz.S.S0102) (B E:ℕ) :
 /-- Linear total matches on one progression per scale suffice. -/
 theorem density_of_lag_progressions
     (h : ∃ B E : ℕ, ∀ e≥E, ∃ p : ℕ, 0<p ∧ p≤2^(e/45) ∧
-      (∑ d ∈ range (2^(e-e/45)), (lagMatches e (2^e) (d*p)).card) ≤ 2^(e+B)) :
-    Collatz.S.S0102 := by
+      (∑ d ∈ range (2^(e-e/45)), (lagMatches e (2^e) (d*p)).card)≤2^(e+B)) :
+    S0102 := by
   obtain ⟨B,E,hE⟩ := h
   by_contra hn
   obtain ⟨e,he,hl⟩ := lag_mass_of_failure hn B E
@@ -6480,7 +6469,7 @@ theorem density_of_lag_progressions
     intro s h
     obtain ⟨i,hi,rfl⟩ := mem_image.mp h
     exact mem_range.mpr ((Nat.mul_lt_mul_of_pos_right (mem_range.mp hi) hp).trans_le
-      ((Nat.mul_le_mul_left L hu).trans_eq hx))
+      ((mul_le_left L hu).trans_eq hx))
   have hc : S.card=L := by
     unfold S
     rw [card_image_of_injective _ (fun _ _ h => Nat.eq_of_mul_eq_mul_right hp h),
@@ -6510,22 +6499,22 @@ alternating strip. A small total saving across eight windows forces a whole
 progression of alternating strips, contradicting the leading bit. -/
 
 private def strip (v:ℕ) : Prop :=
-  v%8 ≠ 0 ∧ ∀ d < 3, (v >>> d)%4 ≠ 3
+  v%8≠0 ∧ ∀ d<3, (v >>> d)%4≠3
 
 private def stripe (a:ℕ) : Prop := a=1 ∨ a=2 ∨ a=4 ∨ a=5 ∨ a=9 ∨ a=10
 
-private theorem stripe_of_strip {v:ℕ} (h : strip v) : stripe (v%16) := by
+private lemma stripe_of_strip {v:ℕ} (h : strip v) : stripe (v%16) := by
   obtain ⟨hn,h⟩ := h
   have := h 0 (by decide)
   have := h 1 (by decide)
   have := h 2 (by decide)
   unfold stripe
-  simp only [shiftRight_eq_div_pow,Nat.reducePow] at *
+  simp only [shr_div,Nat.reducePow] at *
   omega
 
 private def both (v:ℕ) : Prop := strip v ∧ strip (v >>> 4)
 
-private theorem alternating (v:ℕ) (h : ∀ i<4, both (Λ^[i] v)) :
+private lemma alternating (v:ℕ) (h : ∀ i<4, both (Λ^[i] v)) :
     v%64=21 ∨ v%64=42 := by
   let A := fun x : ℕ => x=21 ∨ x=26 ∨ x=33 ∨ x=42
   let B := fun x : ℕ => x=21 ∨ x=26 ∨ x=42
@@ -6534,16 +6523,16 @@ private theorem alternating (v:ℕ) (h : ∀ i<4, both (Λ^[i] v)) :
       (both (Λ x) → A (x%64)) ∧ (A (Λ x%64) → B (x%64)) ∧
       (B (Λ x%64) → C (x%64)) := by
     have key : ∀ z : Fin 256, stripe (z.val%16) → stripe (z.val/16) →
-        (stripe (Λ z.val%16) → Λ z.val/16%4 ≠ 3 → A (z.val%64)) ∧
+        (stripe (Λ z.val%16) → Λ z.val/16%4≠3 → A (z.val%64)) ∧
         (A (Λ z.val%64) → B (z.val%64)) ∧ (B (Λ z.val%64) → C (z.val%64)) := by
       unfold stripe A B C
       decide +kernel
     have ht := stripe_of_strip hx.2
-    rw [shiftRight_eq_div_pow] at ht
+    rw [shr_div] at ht
     have hz := key ⟨x%256,by omega⟩ (by dsimp; rw [show x%256%16=x%16 by omega]; exact stripe_of_strip hx.1)
       (by dsimp; change stripe (x/16%16) at ht; rwa [show x%256/16=x/16%16 by omega])
     have he : Λ (x%256)%64=Λ x%64 := by
-      simp only [linear,jump,shiftRight_eq_div_pow,show 64=2^6 by decide,xor_mod_two_pow]
+      simp only [linear,jump,shr_div,show 64=2^6 by decide,xor_mod]
       rw [show x%256%2^6=x%2^6 by omega,show x%256/2^1%2^6=x/2^1%2^6 by omega,
         show x%256/2^(1+1)%2^6=x/2^(1+1)%2^6 by omega]
     dsimp only at hz
@@ -6551,7 +6540,7 @@ private theorem alternating (v:ℕ) (h : ∀ i<4, both (Λ^[i] v)) :
     refine ⟨fun hs => hz.1 ?_ ?_,hz.2⟩
     · rw [show Λ (x%256)%16=Λ x%16 by omega]; exact stripe_of_strip hs.1
     · have := hs.2.2 0 (by decide)
-      simp only [shiftRight_eq_div_pow,Nat.reducePow] at this
+      simp only [shr_div,Nat.reducePow] at this
       omega
   exact (step v (h 0 (by decide))).2.2 ((step _ (h 1 (by decide))).2.1
     ((step _ (h 2 (by decide))).1 (h 3 (by decide))))
@@ -6560,9 +6549,9 @@ private noncomputable def loss (r e j:ℕ) :=
   j*2^e+τ r-τ (r+j)
 
 private noncomputable def wave (r e t:ℕ) :=
-  Λ^[t+loss r e 11] (hitWord (r+11)).val
+  Λ^[t+loss r e 11] (H₇ (r+11)).val
 
-private theorem strip_wave {r e j k t:ℕ} (hw : r+13≤2^e) (hj : j≤8)
+private lemma strip_wave {r e j k t:ℕ} (hw : r+13≤2^e) (hj : j≤8)
     (ha : k*2^e<t+loss r e j) (hb : t+loss r e (j+3)<(k+1)*2^e) :
     strip (wave r e t >>> (8-j)) := by
   let q := (2:ℕ)^e
@@ -6576,9 +6565,9 @@ private theorem strip_wave {r e j k t:ℕ} (hw : r+13≤2^e) (hj : j≤8)
   have ht := hitTime_strict.monotone (show a+3≤r+11 by dsimp [a]; omega)
   have hl : 2*2^e+z<τ (a+3)-τ a := by
     dsimp only [z,q,a,loss] at *
-    rw [Nat.add_mul j 3] at h₂ hb
+    rw [add_mul j 3] at h₂ hb
     rw [Nat.succ_mul k] at hb
-    rw [← Nat.add_assoc r j 3] at h₂ hb
+    rw [← add_assoc r j 3] at h₂ hb
     omega
   have hp := prefix_transport (τ (a+3)) (τ (r+11)-τ (a+3))
   rw [Nat.add_sub_of_le ht,(hit_exact _).1,(hit_exact _).1,(hit_exact _).2,(hit_exact _).2,
@@ -6586,69 +6575,69 @@ private theorem strip_wave {r e j k t:ℕ} (hw : r+13≤2^e) (hj : j≤8)
   have hv := ((deep_mark_iff (a+3) _).mp rfl).1.trans_le (Nat.pow_le_pow_right
     (by decide : 0<2) (show a+3+2≤2^e by dsimp [a]; omega))
   unfold wave
-  rw [iter_shift,hp,← iterate_add_apply,
+  rw [iter_shift,hp,← iter_add,
     show t+loss r e 11+(τ (r+11)-τ (a+3)) =
       (8-j+k)*2^e+(3*2^e+τ a-τ (a+3)+z) by
-        rw [Nat.add_mul,Nat.sub_mul]
-        have := Nat.mul_le_mul_right (2^e) hj
+        rw [add_mul,Nat.sub_mul]
+        have := mul_le_right (2^e) hj
         dsimp only [z,q,a,loss] at *
         omega,period_mul_add hv]
   have hw' : a+5≤2^e := by dsimp [a]; omega
   refine ⟨nonzero_three_strip a e z hw' hl,fun d hd => ?_⟩
   exact failed_phase a e 2 (2-d) d z (by omega) hw' hz hl
 
-private theorem row_xor (j a b:ℕ) :
+private lemma row_xor (j a b:ℕ) :
     Λ^[j] (a ^^^ b)=Λ^[j] a ^^^ Λ^[j] b := by
   induction j with
   | zero => rfl
-  | succ j ih => simp only [iterate_succ_apply',ih,linear_xor]
+  | succ j ih => simp only [iter_succ',ih,linear_xor]
 
 /-- Each bisection strips half a period of bits from the word. -/
-private theorem trace_drop (e d n v c:ℕ) (hn : 2*n≤2^e) (hc : d=0 → c=0)
+private lemma trace_drop (e d n v c:ℕ) (hn : 2*n≤2^e) (hc : d=0 → c=0)
     (hl : 2^(2^(e+d)-2^e)≤v) (hu : v<2^(2^(e+d)-2^e+2*n))
     (h : ∀ i<n, ∀ j<2^d, (Λ^[i+j*2^e] v)%4=c) : False := by
   induction d generalizing v c with
   | zero =>
-    simp only [Nat.add_zero,Nat.sub_self,Nat.zero_add,pow_zero] at hl hu
+    simp only [add_zero,Nat.sub_self,zero_add,pow_zero] at hl hu
     have hd := (linear_zero_trace_iff n v).mp (fun i hi => by
       simpa [hc rfl] using h i hi 0 (by decide))
     have := Nat.eq_zero_of_dvd_of_lt hd hu
     omega
   | succ d ih =>
     let p := (2:ℕ)^(e+d)
-    have he : p=2^d*2^e := by unfold p; rw [Nat.add_comm,pow_add]
+    have he : p=2^d*2^e := by unfold p; rw [add_comm,pow_add]
     have hs : 2^e≤p := pow2_mono (by omega)
-    rw [← Nat.add_assoc,pow_succ' 2 (e+d)] at hl hu
+    rw [← add_assoc,pow_succ' 2 (e+d)] at hl hu
     change 2^(2*p-2^e)≤v at hl
     change v<2^(2*p-2^e+2*n) at hu
     have hp : Λ^[p] v=v ^^^ (v >>> p) := by
       have hz : v >>> (p+p)=0 := by
-        rw [shiftRight_eq_div_pow]
+        rw [shr_div]
         exact Nat.div_eq_of_lt (hu.trans_le (pow2_mono (by omega)))
       rw [linear_pow,jump,hz,xor_zero]
     apply ih (v >>> p) 0 (by simp)
-    · rw [shiftRight_eq_div_pow,Nat.le_div_iff_mul_le (by positivity),← pow_add]
+    · rw [shr_div,Nat.le_div_iff_mul_le (by positivity),← pow_add]
       exact (pow2_mono (by unfold p at *; omega)).trans hl
-    · rw [shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (by positivity),← pow_add]
+    · rw [shr_div,Nat.div_lt_iff_lt_mul (by positivity),← pow_add]
       exact hu.trans_le (pow2_mono (by unfold p at *; omega))
     intro i hi j hj
     have hb := h i hi (j+2^d) (by rw [pow_succ']; omega)
-    rw [Nat.add_mul,← he,← Nat.add_assoc,iterate_add_apply,hp,row_xor,
-      show 4=2^2 by decide,xor_mod_two_pow] at hb
+    rw [add_mul,← he,← add_assoc,iter_add,hp,row_xor,
+      show 4=2^2 by decide,xor_mod] at hb
     have ha := h i hi j (by rw [pow_succ']; omega)
     rw [show 4=2^2 by decide] at ha
     rw [ha] at hb
     exact xor_cancel_left (hb.trans (xor_zero _).symm)
 
-private theorem free_slot (D : ℕ → ℕ) (q s n:ℕ)
+private lemma free_slot (D : ℕ → ℕ) (q s n:ℕ)
     (h₀ : D 0=0) (h₄ : ∀ j≤7, D j+q≤D (j+4)+2)
-    (hs : D 8+D 9+D 10+D 11+4*n+30 < D 0+D 1+D 2+D 3+8*q+s) :
+    (hs : D 8+D 9+D 10+D 11+4*n+30<D 0+D 1+D 2+D 3+8*q+s) :
     ∃ t : ℕ, ∀ k, (k+1)*s≤q → ∃ j<4,
       2*q+3≤t+k*s+D (j+1) ∧ t+k*s+D (j+8)+n+4<4*q := by
   let bad := fun j => Ico (4*q-(D (j+8)+n+4)) (2*q+3+2*(1-j)-D j)
   let gaps := (range 4).biUnion bad
   have bound (j:ℕ) (hj : j<4) :
-      (bad j).card+D j+2*q ≤ D (j+8)+n+7+2*(1-j) := by
+      (bad j).card+D j+2*q≤D (j+8)+n+7+2*(1-j) := by
     have h := h₄ j (by omega)
     have hh := h₄ (j+4) (by omega)
     rw [show j+4+4=j+8 by omega] at hh
@@ -6681,7 +6670,7 @@ private theorem free_slot (D : ℕ → ℕ) (q s n:ℕ)
     dsimp [f,t]; rw [show q+5+b+k*s-(q+5)=b+k*s by omega,
       Nat.add_mul_mod_self_right,mod_eq_of_lt hbs]
   have := h₄ 0 (by decide)
-  simp only [Nat.zero_add,h₀] at this
+  simp only [zero_add,h₀] at this
   by_cases h₁ : 2*q+3≤t+D 1
   · exact ⟨0,by decide,h₁,avoid 0 (by decide) (by dsimp [t]; omega)⟩
   by_cases h₂ : 2*q+3≤t+D 2
@@ -6690,7 +6679,7 @@ private theorem free_slot (D : ℕ → ℕ) (q s n:ℕ)
   · exact ⟨2,by decide,h₃,avoid 2 (by decide) (by omega)⟩
   exact ⟨3,by decide,by change _≤t+D 4; dsimp [t]; omega,avoid 3 (by decide) (by omega)⟩
 
-private theorem surface {r e n t j:ℕ} (hw : r+13≤2^e) (hj : j<4)
+private lemma surface {r e n t j:ℕ} (hw : r+13≤2^e) (hj : j<4)
     (h : ∀ b≤7, loss r e b+2^e≤loss r e (b+4)+2)
     (ha : 2*2^e+3≤t+loss r e (j+1)) (hb : t+loss r e (j+8)+n+4<4*2^e) :
     ∀ i<n, ((wave r e (t+i)) >>> 3)%8=2 ∨ ((wave r e (t+i)) >>> 3)%8=5 := by
@@ -6703,7 +6692,7 @@ private theorem surface {r e n t j:ℕ} (hw : r+13≤2^e) (hj : j<4)
     rw [show j+4+4=j+8 by omega] at h₃
     have he : Λ^[x] v=wave r e (t+i+x) >>> (3-j) := by
       unfold v wave
-      rw [← iter_shift,← iterate_add_apply,show
+      rw [← iter_shift,← iter_add,show
         x+(t+i+loss r e 11)=t+i+x+loss r e 11 by omega]
     rw [he]
     constructor
@@ -6718,7 +6707,7 @@ private theorem surface {r e n t j:ℕ} (hw : r+13≤2^e) (hj : j<4)
   have hd := alternating v hv
   have he : wave r e (t+i) >>> 3=v >>> j := by
     unfold v; rw [← shiftRight_add,Nat.sub_add_cancel (by omega)]
-  rw [he,shiftRight_eq_div_pow]
+  rw [he,shr_div]
   interval_cases j <;> omega
 
 noncomputable def clockSum (r:ℕ) :=
@@ -6729,22 +6718,22 @@ uses every phase in a progression of length 2^d. -/
 theorem dyadic_wait_mass (r e d n:ℕ) (hd : 0<d) (hn : 2*n≤2^e)
     (hw : r+13≤2^(e+d)) (hl : 2^(e+d)-2^e≤r+9)
     (hu : r+10≤2^(e+d)-2^e+2*n) :
-    clockSum (r+8)+2^e ≤ clockSum r+24*2^(e+d)+4*n+30 := by
+    clockSum (r+8)+2^e≤clockSum r+24*2^(e+d)+4*n+30 := by
   let E := e+d
   let q := (2:ℕ)^E
   let D := loss r E
   change r+13≤q at hw
   have he (j:ℕ) (hj : j≤11) : D j+τ (r+j)=j*q+τ r :=
-    Nat.sub_add_cancel ((period_bound r j E (by change _≤q; omega)).trans_eq (Nat.add_comm ..))
+    Nat.sub_add_cancel ((period_bound r j E (by change _≤q; omega)).trans_eq (add_comm ..))
   have h₄ (j:ℕ) (hj : j≤7) : D j+q≤D (j+4)+2 := by
     have hh := four_wait_three_periods (r+j) E (by change _≤q; omega)
     have h := he j (by omega)
     have h' := he (j+4) (by omega)
-    rw [Nat.add_mul,← Nat.add_assoc r j 4] at h'
+    rw [add_mul,← add_assoc r j 4] at h'
     change _≤_+3*q+2 at hh
     omega
   by_contra! h
-  have hm : D 8+D 9+D 10+D 11+4*n+30 < D 0+D 1+D 2+D 3+8*q+2^e := by
+  have hm : D 8+D 9+D 10+D 11+4*n+30<D 0+D 1+D 2+D 3+8*q+2^e := by
     change clockSum r+24*q+4*n+30<clockSum (r+8)+2^e at h
     unfold clockSum at h
     have := he 0 (by decide)
@@ -6755,7 +6744,7 @@ theorem dyadic_wait_mass (r e d n:ℕ) (hd : 0<d) (hn : 2*n≤2^e)
     have := he 9 (by decide)
     have := he 10 (by decide)
     have := he 11 (by decide)
-    simp only [Nat.add_assoc,Nat.add_zero,Nat.reduceAdd] at *
+    simp only [add_assoc,add_zero,Nat.reduceAdd] at *
     omega
   obtain ⟨t,ht⟩ := free_slot D q (2^e) n (by simp [D,loss]) h₄ hm
   let v := wave r E t >>> 3
@@ -6767,22 +6756,22 @@ theorem dyadic_wait_mass (r e d n:ℕ) (hd : 0<d) (hn : 2*n≤2^e)
     unfold v wave
     rw [iter_shift,← not_lt,iterate_width,iterate_width]
     omega
-  have hval := xor_band hv.1 hv.2 (show v >>> 1 < 2^(r+9) by
-    rw [shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (by decide),← pow_add]; exact hv.2)
+  have hval := xor_band hv.1 hv.2 (show v >>> 1<2^(r+9) by
+    rw [shr_div,Nat.div_lt_iff_lt_mul (by decide),← pow_add]; exact hv.2)
   apply trace_drop e d n (v ^^^ (v >>> 1)) 3 hn (by omega)
     ((pow2_mono hl).trans hval.1) (hval.2.trans_le (pow2_mono hu))
   intro i hi k hk
   have hk' : (k+1)*2^e≤q := by
-    unfold q E; rw [Nat.add_comm e d,pow_add]; exact Nat.mul_le_mul_right _ hk
+    unfold q E; rw [add_comm e d,pow_add]; exact mul_le_right _ hk
   obtain ⟨j,hj,ha,hb⟩ := ht k hk'
   have hh := surface (r:=r) (e:=E) (t:=t+k*2^e) (n:=n) hw hj h₄ ha hb i hi
   have hv' : Λ^[i+k*2^e] v=wave r E (t+k*2^e+i) >>> 3 := by
     unfold v wave
-    rw [← iter_shift,← iterate_add_apply,show
+    rw [← iter_shift,← iter_add,show
       i+k*2^e+(t+loss r E 11)=t+k*2^e+i+loss r E 11 by omega]
   rw [← hv'] at hh
-  rw [row_xor,← iter_shift _ v 1,show 4=2^2 by decide,xor_mod_two_pow,
-    shiftRight_eq_div_pow _ 1]
+  rw [row_xor,← iter_shift _ v 1,show 4=2^2 by decide,xor_mod,
+    shr_div _ 1]
   generalize Λ^[i+k*2^e] v=x at *
   rcases hh with hx|hx
   · rw [show x%2^2=2 by omega,show x/2^1%2^2=1 by omega]; decide
@@ -6792,31 +6781,31 @@ theorem dyadic_wait_mass (r e d n:ℕ) (hd : 0<d) (hn : 2*n≤2^e)
 waits out of eleven beat three periods by a linear margin. -/
 theorem eleven_wait_saving (r e a:ℕ) (hl : 4*2^e≤r+9)
     (hu : r+26+4*a≤6*2^e) :
-    ∃ j≤7, τ (r+j+4)+a < τ (r+j)+3*2^(e+3) := by
+    ∃ j≤7, τ (r+j+4)+a<τ (r+j)+3*2^(e+3) := by
   have hv := dyadic_wait_mass r (e+2) 1 (2^e-2*a-8) (by decide)
     (by rw [pow_add]; omega)
     (by rw [show e+2+1=e+3 by omega,pow_add]; omega)
     (by rw [show e+2+1=e+3 by omega,pow_add,pow_add]; omega)
     (by rw [show e+2+1=e+3 by omega,pow_add,pow_add]; omega)
   by_contra! h
-  have hf (j:ℕ) (hj : j≤3) : τ (r+j)+6*2^(e+3) ≤ τ (r+8+j)+2*a := by
+  have hf (j:ℕ) (hj : j≤3) : τ (r+j)+6*2^(e+3)≤τ (r+8+j)+2*a := by
     have h₁ := h j (by omega)
     have h₂ := h (j+4) (by omega)
-    rw [← Nat.add_assoc r j 4,show r+j+4+4=r+8+j by omega] at h₂
+    rw [← add_assoc r j 4,show r+j+4+4=r+8+j by omega] at h₂
     omega
   have := hf 0 (by decide)
   have := hf 1 (by decide)
   have := hf 2 (by decide)
   have := hf 3 (by decide)
   unfold clockSum at hv
-  simp only [Nat.add_zero,show e+2+1=e+3 by omega,pow_add 2 e] at *
+  simp only [add_zero,show e+2+1=e+3 by omega,pow_add 2 e] at *
   omega
 
-private theorem rows (e d i:ℕ) (hd : 0<d) (hi : i≤2^e) :
+private lemma rows (e d i:ℕ) (hd : 0<d) (hi : i≤2^e) :
     let m := (2:ℕ)^e
     let q := (2:ℕ)^(e+4+d)
     let r := q-16*m-2
-    clockSum (r+8*i)+16*m*i ≤ clockSum r+24*q*i+8*i^2+38*i := by
+    clockSum (r+8*i)+16*m*i≤clockSum r+24*q*i+8*i^2+38*i := by
   let m := (2:ℕ)^e
   let q := (2:ℕ)^(e+4+d)
   let r := q-16*m-2
@@ -6834,11 +6823,11 @@ private theorem rows (e d i:ℕ) (hd : 0<d) (hi : i≤2^e) :
       (by change q-2^(e+4)≤_; unfold r; omega)
       (by change _≤q-2^(e+4)+_; unfold r; omega)
     rw [hs] at hh
-    rw [Nat.mul_succ 8,← Nat.add_assoc r (8*i) 8]
+    rw [Nat.mul_succ 8,← add_assoc r (8*i) 8]
     change clockSum (r+8*i+8)+16*m≤clockSum (r+8*i)+24*q+4*(4*i+4)+30 at hh
     nlinarith only [hh,ih (by omega)]
 
-private theorem clock_floor (r:ℕ) : 4*τ r ≤ clockSum r := by
+private lemma clock_floor (r:ℕ) : 4*τ r≤clockSum r := by
   have h (j:ℕ) := hitTime_strict.monotone (Nat.le_add_right r j)
   have := h 1
   have := h 2
@@ -6846,10 +6835,10 @@ private theorem clock_floor (r:ℕ) : 4*τ r ≤ clockSum r := by
   unfold clockSum; omega
 
 /-- Halving the distance to the band endpoint uses twice as many phases. -/
-private theorem tail_sum (e d:ℕ) (hd : 0<d) :
+private lemma tail_sum (e d:ℕ) (hd : 0<d) :
     let m := (2:ℕ)^e
     let q := (2:ℕ)^(e+4+d)
-    12*τ (q-2)+32*m^2 ≤ 3*clockSum (q-16*m-2)+144*q*m+228*m := by
+    12*τ (q-2)+32*m^2≤3*clockSum (q-16*m-2)+144*q*m+228*m := by
   induction e generalizing d with
   | zero =>
     let q := (2:ℕ)^(0+4+d)
@@ -6875,7 +6864,7 @@ private theorem tail_sum (e d:ℕ) (hd : 0<d) :
     rw [show q-16*(2*m)-2+8*(2*m)=q-16*m-2 by omega] at hh
     nlinarith only [hh,ht]
 
-private theorem clock_top (r e:ℕ) (hw : r+5≤2^e) :
+private lemma clock_top (r e:ℕ) (hw : r+5≤2^e) :
     clockSum r≤4*τ r+6*2^e := by
   have h (j:ℕ) (hj : j≤3) := period_bound r j e (by omega)
   have := h 1 (by decide)
@@ -6911,13 +6900,13 @@ theorem dyadic_ceiling (e:ℕ) (he : 2≤e) :
     have hu := clock_top (p-2) (e+1) (by rw [hq]; omega)
     rw [hq] at hu ⊢
     change 288*τ (p-2)≤143*p^2+1206*p at ih
-    change 12*τ (2*p-2)+32*m^2 ≤ 3*clockSum (p-2)+144*(2*p)*m+228*m at h
+    change 12*τ (2*p-2)+32*m^2≤3*clockSum (p-2)+144*(2*p)*m+228*m at h
     rw [← hp] at h ih hu ⊢
     nlinarith only [h,ih,hu]
 
-private theorem strip_window (i r e:ℕ) (hi : i≤τ r)
+private lemma strip_window (i r e:ℕ) (hi : i≤τ r)
     (he : 4≤e) (hl : 2^e≤r+2) (hu : r+2<2*2^e) :
-    312192*i ≤ 173781*(r+2)^2+2780460*(r+2) := by
+    312192*i≤173781*(r+2)^2+2780460*(r+2) := by
   let q := (2:ℕ)^e
   let m := (2:ℕ)^(e-4)
   let j := r+2-q
@@ -6943,10 +6932,10 @@ private theorem strip_window (i r e:ℕ) (hi : i≤τ r)
   rw [hp,show q-2+8*b+(j-8*b)=r by omega] at h₂
   have h₃ : (8*b)^2+q*j≤j^2+q*(8*b)+7*q := by
     rcases hb.2 with h|h
-    · nlinarith [Nat.mul_le_mul_right q h,pow_le_pow_left hb.1 2]
+    · nlinarith [mul_le_right q h,pow_le_pow_left hb.1 2]
     · rw [← h]; zify; nlinarith [sq_nonneg ((j:ℤ)-8*b)]
   have ha : j-8*b+8*b=j := Nat.sub_add_cancel hb.1
-  have hc : 288*i+271*q^2 ≤ 405*q*(r+2)+9*(r+2)^2+2565*(r+2) := by
+  have hc : 288*i+271*q^2≤405*q*(r+2)+9*(r+2)^2+2565*(r+2) := by
     rw [hj]
     nlinarith only [hi,ht,hs,h₀,h₁,h₂,h₃,ha,congrArg (q*·) ha,hb.1,Nat.zero_le j]
   zify at hc ⊢
@@ -6962,7 +6951,7 @@ theorem surplus_from_110 {k:ℕ} (hk : 110≤k) :
   by_cases hl : k≤1302540
   · have := sharp_finite_density.2 k (by omega) hl
     have hh : 2*k≤15*(2*O k-k) := by omega
-    nlinarith only [pow_le_pow_left hh 2,Nat.mul_le_mul_right k (not_lt.mp hf)]
+    nlinarith only [pow_le_pow_left hh 2,mul_le_right k (not_lt.mp hf)]
   obtain ⟨i,hi,ho⟩ := latest_short_budget (by omega : 3≤k)
   obtain ⟨r,hr,hr'⟩ := count_between_hits i
   rw [hr'] at hi ho
@@ -6974,19 +6963,19 @@ theorem surplus_from_110 {k:ℕ} (hk : 110≤k) :
     omega
   have he : 4≤log 2 (r+2) := (le_log_iff_pow_le (by decide) (by omega)).mpr hm
   have hw := strip_window i r _ hr he (pow_log_le_self _ (by omega)) (by
-    rw [← pow_succ']; exact lt_pow_succ_log_self (by decide) _)
+    rw [← pow_succ']; exact lt_pow_log (by decide) _)
   have hs : 173667≤2*O k-k := by
     have := raw_surplus_drawdown (by decide : 3≤1302540) (not_le.mp hl).le
     have := sharp_finite_density.2 1302540 (by decide) le_rfl
     omega
   have hh : 4*(r+2)≤2*O k-k+8 := by omega
   generalize 2*O k-k=z at hs hh ⊢
-  nlinarith only [hw,hs,hh,hi,pow_le_pow_left hh 2,Nat.mul_le_mul_right z hs,Nat.zero_le r]
+  nlinarith only [hw,hs,hh,hi,pow_le_pow_left hh 2,mul_le_right z hs,Nat.zero_le r]
 
 theorem surplus_cutoff : 100*(2*O 109-109)^2<359*109 := by decide +kernel
 
-theorem surplus_peaks (H:ℕ) : ∃ k ≥ H,
-    145*k ≤ 36*(2*O k-k)^2 := by
+theorem surplus_peaks (H:ℕ) : ∃ k≥H,
+    145*k≤36*(2*O k-k)^2 := by
   let e := H+20
   let q := (2:ℕ)^e
   let r := q-2
@@ -7011,87 +7000,87 @@ theorem surplus_peaks (H:ℕ) : ∃ k ≥ H,
 
 theorem strip_clock (e:ℕ) :
     let m := (2:ℕ)^e
-    τ (64*m-2) ≤ 2047*m^2+226*m := by
+    τ (64*m-2)≤2047*m^2+226*m := by
   by_cases h : e<3
   · have hh := propagate_dyadic_clock 2 10 (by decide) (by
       change 2*τ 2+10≤20; rw [time_two]) (e+6) (by omega)
     rw [pow_add,mul_comm (2^e),show (2:ℕ)^6=64 by decide] at hh
     dsimp only
     have hm : 2^e≤4 := pow2_mono (by omega : e≤2)
-    nlinarith only [hh,Nat.mul_le_mul_right (2^e) hm,Nat.zero_le (2^e)]
+    nlinarith only [hh,mul_le_right (2^e) hm,Nat.zero_le (2^e)]
   have hs := dyadic_ceiling (e+6) (by omega)
   dsimp only at hs ⊢
   rw [pow_add,mul_comm (2^e),show (2:ℕ)^6=64 by decide] at hs
   have hm : 8≤2^e := pow2_mono (by omega : 3≤e)
-  nlinarith only [hs,Nat.mul_le_mul_right (2^e) hm]
+  nlinarith only [hs,mul_le_right (2^e) hm]
 
-theorem strip_surplus (H:ℕ) : ∃ k ≥ H,
-    2049*k ≤ 512*(2*O k-k)^2 := by
+theorem strip_surplus (H:ℕ) : ∃ k≥H,
+    2049*k≤512*(2*O k-k)^2 := by
   obtain ⟨k,hk,h⟩ := surplus_peaks H
   exact ⟨k,hk,by omega⟩
 
 theorem strip_uniform {k:ℕ} (hk : 3≤k) :
-    4097*k ≤ 1152*(2*O k-k+32)^2 := by
+    4097*k≤1152*(2*O k-k+32)^2 := by
   by_cases h : 110≤k
   · have := surplus_from_110 h
     generalize 2*O k-k=z at *
     nlinarith [Nat.zero_le z]
   exact (show 4097*k≤1152*32^2 by omega).trans
-    (Nat.mul_le_mul_left _ (pow_le_pow_left (by omega) 2))
+    (mul_le_left _ (pow_le_pow_left (by omega) 2))
 
 /-! Earlier surplus estimates follow from the same clock. -/
 
-theorem quadratic_surplus {k:ℕ} (hk : 3 ≤ k) :
+theorem quadratic_surplus {k:ℕ} (hk : 3≤k) :
     let e := 2*O k+6-k
-    2*k < (e+4)*(e+8)+20 := by
+    2*k<(e+4)*(e+8)+20 := by
   obtain ⟨i,ht,hc⟩ := latest_short_budget hk
   have hh := fastCount_quadratic i
   dsimp only
-  have hs : 4*F i ≤ 2*O k+6-k := by omega
+  have hs : 4*F i≤2*O k+6-k := by omega
   generalize 2*O k+6-k=z at *
   nlinarith only [ht,hh,hs,pow_le_pow_left hs 2,Nat.zero_le (F i)]
 
-theorem paired_prefix_surplus {k:ℕ} (hk : 3 ≤ k) :
+theorem paired_prefix_surplus {k:ℕ} (hk : 3≤k) :
     let s := 2*O k-k
-    8*k ≤ 3*(s+4)^2+112 := by
+    8*k≤3*(s+4)^2+112 := by
   obtain ⟨i,ht,hc⟩ := latest_short_budget hk
   dsimp only
-  have hs : 4*F i ≤ 2*O k-k := by omega
+  have hs : 4*F i≤2*O k-k := by omega
   generalize 2*O k-k=z at *
   nlinarith only [ht,paired_prefix_clock i,hs,pow_le_pow_left hs 2]
 
-theorem quadratic_surplus_dyadic {k:ℕ} (hk : 3 ≤ k) :
+theorem quadratic_surplus_dyadic {k:ℕ} (hk : 3≤k) :
     let e := 2*O k+6-k
-    8*k < 3*(e+8)^2+80 := by
+    8*k<3*(e+8)^2+80 := by
   have hh := paired_prefix_surplus hk
   dsimp only at hh ⊢
-  have h : 2*O k-k+4+4 ≤ 2*O k+6-k+8 := by omega
+  have h : 2*O k-k+4+4≤2*O k+6-k+8 := by omega
   have := pow_le_pow_left h 2
   generalize 2*O k-k+4=z at *
   nlinarith only [this,hh,Nat.zero_le z]
 
-theorem three_period_prefix_surplus {k:ℕ} (hk : 3 ≤ k) :
-    32*k+976 ≤ 9*(2*O k-k+12)^2 := by
+theorem three_period_prefix_surplus {k:ℕ} (hk : 3≤k) :
+    32*k+976≤9*(2*O k-k+12)^2 := by
   obtain ⟨i,ht,hc⟩ := latest_short_budget hk
-  have hs : 4*F i ≤ 2*O k-k := by omega
+  have hs : 4*F i≤2*O k-k := by omega
   generalize 2*O k-k=z at *
   nlinarith only [ht,three_period_prefix_clock i,hs,pow_le_pow_left hs 2]
 
-theorem four_prefix_surplus {k:ℕ} (hk : 3 ≤ k) :
-    16*k ≤ 5*(2*O k-k+15)^2 := by
+theorem four_prefix_surplus {k:ℕ} (hk : 3≤k) :
+    16*k≤5*(2*O k-k+15)^2 := by
   have h := three_period_prefix_surplus hk
   generalize 2*O k-k=z at *
   nlinarith only [h,Nat.zero_le z,Nat.zero_le (z^2)]
 
-theorem three_period_surplus_arbitrarily_late (H:ℕ) : ∃ k ≥ H,
-    4*k+4293132260 ≤ (2*O k-k+3)^2 := by
+theorem three_period_surplus_arbitrarily_late (H:ℕ) : ∃ k≥H,
+    4*k+4293132260≤(2*O k-k+3)^2 := by
   obtain ⟨k,hk,h⟩ := surplus_peaks (H+36*4293132260)
   refine ⟨k,by omega,?_⟩
   generalize 2*O k-k=z at *
   nlinarith only [hk,h,Nat.zero_le z,Nat.zero_le H]
 
-theorem paired_surplus_arbitrarily_late (H:ℕ) : ∃ k ≥ H,
-    3*k+3 ≤ (2*O k-k-1)^2 := by
+theorem paired_surplus_arbitrarily_late (H:ℕ) : ∃ k≥H,
+    3*k+3≤(2*O k-k-1)^2 := by
   obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
   refine ⟨k,hk,?_⟩
   generalize 2*O k-k=z at *
@@ -7101,17 +7090,17 @@ theorem paired_surplus_arbitrarily_late (H:ℕ) : ∃ k ≥ H,
   zify at h this ⊢
   nlinarith [sq_nonneg ((y:ℤ)-12)]
 
-theorem surplus_at_arbitrarily_late_stages (H:ℕ) : ∃ k ≥ H,
-    3*k+7 ≤ (2*O k+3-k)^2 := by
+theorem surplus_at_arbitrarily_late_stages (H:ℕ) : ∃ k≥H,
+    3*k+7≤(2*O k+3-k)^2 := by
   obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
-  have hp : k ≤ 2*O k := by
+  have hp : k≤2*O k := by
     by_contra! hn
     rw [Nat.sub_eq_zero_of_le hn.le] at h
     omega
   exact ⟨k,hk,by rw [show 2*O k+3-k=2*O k-k+3 by omega]; omega⟩
 
-theorem four_surplus_arbitrarily_late (H:ℕ) : ∃ k ≥ H,
-    32*k+1056 ≤ 9*(2*O k-k+3)^2 := by
+theorem four_surplus_arbitrarily_late (H:ℕ) : ∃ k≥H,
+    32*k+1056≤9*(2*O k-k+3)^2 := by
   obtain ⟨k,hk,h⟩ := three_period_surplus_arbitrarily_late H
   exact ⟨k,hk,by omega⟩
 
@@ -7131,8 +7120,8 @@ theorem probes_spec (e:ℕ) :
     have hb (t) (ht : t∈T) : 8*2^e<t ∧ t≤8*2^(e+1) := by
       obtain ⟨j,hj,rfl⟩ := mem_image.mp ht
       rw [mem_Icc] at hj
-      have := Nat.mul_le_mul_right (2^e) hj.1
-      have := Nat.mul_le_mul_right (2^e) hj.2
+      have := mul_le_right (2^e) hj.1
+      have := mul_le_right (2^e) hj.2
       have := Nat.two_pow_pos e
       rw [pow_succ'] at *
       omega
@@ -7149,29 +7138,29 @@ theorem probes_spec (e:ℕ) :
 
 theorem sampled_jump (e j v:ℕ) :
     Λ^[j*2^e] v=(jump (2^e))^[j] v := by
-  rw [Nat.mul_comm,iterate_mul,show Λ^[2^e]=jump (2^e) from funext (linear_pow e)]
+  rw [mul_comm,iterate_mul,show Λ^[2^e]=jump (2^e) from funext (linear_pow e)]
 
 theorem return_of_pair {u : MarkedWord} {e:ℕ}
     (h : ((2*u.val+1) >>> 2^e)%4=((2*u.val+1) >>> (2^e+2^e))%4) :
-    markGap u ≤ 2^e := by
+    markGap u≤2^e := by
   by_contra! hn
   apply before_mark (Nat.two_pow_pos e) hn
   have := u.property
   rw [linear_pow,jump]
   generalize hv : 2*u.val+1=v at h ⊢
-  rw [show 4=2^2 by decide,xor_mod_two_pow,xor_mod_two_pow,
-    h,xor_assoc,S0018Aux.xor_self,xor_zero]
+  rw [show 4=2^2 by decide,xor_mod,xor_mod,
+    h,xor_assoc,xor_self₇,xor_zero]
   omega
 
 noncomputable def missed (n e:ℕ) :=
   ((range n).filter fun r => ∀ t∈probes e,
-    (Λ^[t] (2*(hitWord r).val+1))%4 ≠ 3).card
+    (Λ^[t] (2*(H₇ r).val+1))%4≠3).card
 
 noncomputable def capped (n e:ℕ) :=
-  ∑ r ∈ range n, min (8*2^e) (markGap (hitWord r))
+  ∑ r ∈ range n, min (8*2^e) (markGap (H₇ r))
 
-private theorem cap_step (n e b:ℕ) :
-    capped n b ≤ capped n e+(8*2^b-8*2^e)*missed n e := by
+private lemma cap_step (n e b:ℕ) :
+    capped n b≤capped n e+(8*2^b-8*2^e)*missed n e := by
   unfold capped missed
   rw [card_eq_sum_ones,mul_sum,sum_filter,← sum_add_distrib]
   apply sum_le_sum
@@ -7182,10 +7171,10 @@ private theorem cap_step (n e b:ℕ) :
     push Not at h
     obtain ⟨t,ht,hh⟩ := h
     have := mem_Icc.mp ((probes_spec e).1 ht)
-    have hg : markGap (hitWord r)≤t := le_of_not_gt fun hm => before_mark this.1 hm hh
+    have hg : markGap (H₇ r)≤t := le_of_not_gt fun hm => before_mark this.1 hm hh
     omega
 
-private theorem cap_full {n e:ℕ} (h : n+2≤8*2^e) : capped n e=τ n := by
+private lemma cap_full {n e:ℕ} (h : n+2≤8*2^e) : capped n e=τ n := by
   induction n with
   | zero => simp [capped,hitTime]
   | succ n ih =>
@@ -7195,11 +7184,11 @@ private theorem cap_full {n e:ℕ} (h : n+2≤8*2^e) : capped n e=τ n := by
 
 /-- A single test depth per square scale suffices for a 2/3 power. -/
 theorem clock_of_sparse_probes (e:ℕ) (h : missed (4^e) e≤2^e) :
-    τ (4^e) ≤ 12*(2^e)^3 := by
-  have hq (d:ℕ) : (4:ℕ)^d=(2^d)^2 := by rw [← pow_mul,Nat.mul_comm,pow_mul]; rfl
+    τ (4^e)≤12*(2^e)^3 := by
+  have hq (d:ℕ) : (4:ℕ)^d=(2^d)^2 := by rw [← pow_mul,mul_comm,pow_mul]; rfl
   have hb : capped (4^e) e≤4^e*(8*2^e) := by
     unfold capped
-    simpa using (sum_le_card_nsmul (range (4^e)) (fun r => min (8*2^e) (markGap (hitWord r)))
+    simpa using (sum_le_card_nsmul (range (4^e)) (fun r => min (8*2^e) (markGap (H₇ r)))
       (8*2^e) (fun _ _ => min_le_left ..))
   cases e with
   | zero => rw [← cap_full (e:=0) (by decide)]; omega
@@ -7212,7 +7201,7 @@ theorem clock_of_sparse_probes (e:ℕ) (h : missed (4^e) e≤2^e) :
     nlinarith only [hb,hh,Nat.mul_le_mul (Nat.sub_le (4*(2^(e+1))^2) (8*2^(e+1))) h]
 
 theorem surplus_two_thirds (h : ∃ E, ∀ e≥E, missed (4^e) e≤2^e) :
-    ∃ K, ∀ k≥K, k^2 ≤ 9216*(2*O k-k)^3 := by
+    ∃ K, ∀ k≥K, k^2≤9216*(2*O k-k)^3 := by
   obtain ⟨E,hE⟩ := h
   refine ⟨8*τ (4^E+3)+11,fun k hk => ?_⟩
   obtain ⟨i,hi,ho⟩ := latest_short_budget (by omega : 3≤k)
@@ -7222,20 +7211,20 @@ theorem surplus_two_thirds (h : ∃ E, ∀ e≥E, missed (4^e) e≤2^e) :
   have hn : 3<r := (Nat.le_add_left ..).trans_lt hl
   let e := log 4 r
   have he : E≤e := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
-  have hq : 4^(e+1)≤4*r := by rw [pow_succ']; exact Nat.mul_le_mul_left _ (pow_log_le_self _ (by omega))
-  have ht := (hitTime_strict.monotone (lt_pow_succ_log_self (by decide : 1<4) r).le).trans
+  have hq : 4^(e+1)≤4*r := by rw [pow_succ']; exact mul_le_left _ (pow_log_le_self _ (by omega))
+  have ht := (hitTime_strict.monotone (lt_pow_log (by decide : 1<4) r).le).trans
     (clock_of_sparse_probes (e+1) (hE _ (by omega)))
   change τ r≤12*(2^(e+1))^3 at ht
   have hs : k≤8*(12*(2^(e+1))^3) := by omega
   have hp : (2^(e+1))^2≤2*O k-k := by
-    rw [← pow_mul,Nat.mul_comm,pow_mul,show 2^2=4 by rfl]; omega
+    rw [← pow_mul,mul_comm,pow_mul,show 2^2=4 by rfl]; omega
   exact (pow_le_pow_left hs 2).trans (by
     rw [show (8*(12*(2^(e+1))^3))^2=9216*((2^(e+1))^2)^3 by ring]
-    exact Nat.mul_le_mul_left _ (pow_le_pow_left hp 3))
+    exact mul_le_left _ (pow_le_pow_left hp 3))
 
 theorem linear_clock_of_probes {n:ℕ} (hn : 0<n) (h : capped n 0≤3*n)
     (hm : ∀ e, 12*8^e*missed n e≤n) : τ n<4*n := by
-  have hs (e:ℕ) : 4^e*capped n e+n ≤ 4^e*(4*n) := by
+  have hs (e:ℕ) : 4^e*capped n e+n≤4^e*(4*n) := by
     induction e with
     | zero => simp; omega
     | succ e ih =>
@@ -7244,14 +7233,19 @@ theorem linear_clock_of_probes {n:ℕ} (hn : 0<n) (h : capped n 0≤3*n)
       have hd := hm e
       rw [show 8^e=4^e*2^e by rw [← mul_pow]; rfl] at hd
       rw [pow_succ']
-      nlinarith only [ih,hd,Nat.mul_le_mul_left (4*4^e) hc,hn]
+      nlinarith only [ih,hd,mul_le_left (4*4^e) hc,hn]
   have hh := hs (n+2)
   rw [cap_full (by have := lt_two_pow_self (n:=n+2); omega)] at hh
   exact Nat.lt_of_mul_lt_mul_left (show 4^(n+2)*τ n<4^(n+2)*(4*n) by omega)
 
+private lemma hit_step {r m:ℕ} (h : r≤m) : τ r+m≤τ m+r := by
+  induction m,h using Nat.le_induction with
+  | base => exact le_rfl
+  | succ m _ ih => have : τ m<τ (m+1) := hitTime_strict (Nat.lt_succ_self m); omega
+
 theorem density_of_probes (h : ∃ E, ∀ e≥E, ∀ a : ℕ, 2≤a → a≤3 →
     let n := a*2^e
-    capped n 0≤3*n ∧ ∀ b, 12*8^b*missed n b≤n) : Collatz.S.S0102 := by
+    capped n 0≤3*n ∧ ∀ b, 12*8^b*missed n b≤n) : S0102 := by
   obtain ⟨E,hE⟩ := h
   apply density_iff_hit_deadlines.mpr
   refine ⟨2^(E+1),fun r hr => ?_⟩
@@ -7260,7 +7254,7 @@ theorem density_of_probes (h : ∃ E, ∀ e≥E, ∀ a : ℕ, 2≤a → a≤3 �
   have he := (le_log_iff_pow_le (by decide : 1<2) hp.ne').mpr hr
   have hx : log 2 r=e+1 := by unfold e; omega
   have hlo := pow_log_le_self 2 hp.ne'
-  have hhi := lt_pow_succ_log_self (by decide : 1<2) r
+  have hhi := lt_pow_log (by decide : 1<2) r
   rw [hx,pow_succ'] at hlo
   rw [hx,pow_succ',pow_succ'] at hhi
   obtain ⟨n,hs,hu,hh⟩ : ∃ n, r≤n ∧ 2*n≤3*r ∧ τ n<4*n := by
@@ -7270,12 +7264,69 @@ theorem density_of_probes (h : ∃ E, ∀ e≥E, ∀ a : ℕ, 2≤a → a≤3 �
     · obtain ⟨hc,hm⟩ := hE (e+1) (by omega) 2 le_rfl (by decide)
       refine ⟨2*2^(e+1),by rw [pow_succ']; omega,by rw [pow_succ']; omega,
         linear_clock_of_probes (by positivity) hc hm⟩
-  have step (m) (h : r≤m) : τ r+m≤τ m+r := by
-    induction m,h using Nat.le_induction with
-    | base => exact le_rfl
-    | succ m _ ih => have : τ m<τ (m+1) := hitTime_strict (Nat.lt_succ_self m); omega
-  have := step n hs
+  have := hit_step hs
   split <;> omega
+
+/-- Charge only the part of each wait beyond the first 16 steps. -/
+noncomputable def tailCost (n m:ℕ) := ∑ b ∈ range m, 2^b*missed n (b+1)
+
+theorem tail_clock (n m:ℕ) (hn : n+2≤16*2^m) :
+    τ n≤capped n 1+16*tailCost n m := by
+  have aux (b:ℕ) : capped n (b+1)≤capped n 1+16*tailCost n b := by
+    induction b with
+    | zero => simp [tailCost]
+    | succ b ih =>
+      have hc := cap_step n (b+1) (b+1+1)
+      rw [pow_succ' 2 (b+1),pow_succ' 2 b,show
+        8*(2*(2*2^b))-8*(2*2^b)=16*2^b by omega,mul_assoc 16 (2^b)] at hc
+      rw [tailCost,sum_range_succ,← tailCost]
+      omega
+  rw [← cap_full (n:=n) (e:=m+1) (by rw [pow_succ']; omega)]
+  exact aux m
+
+theorem density_of_tail_cost (h : ∃ E, ∀ e≥E, let n := (2:ℕ)^e
+    4*capped n 1+64*tailCost n (e-3)≤13*n) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_iff_hit_deadlines.mpr
+  refine ⟨2^(E+3)+1,fun r hr => ?_⟩
+  have hp := Nat.two_pow_pos (E+3)
+  let e := log 2 (r-1)+1
+  have he : E+3≤log 2 (r-1) := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
+  have hs : r-1<2^e := lt_pow_log (by decide) (r-1)
+  have hu : 2^e≤2*(r-1) := by
+    unfold e; rw [pow_succ']; exact mul_le_left _ (pow_log_le_self _ (by omega))
+  have hx : 2^(e-3)*8=2^e := by
+    rw [show 8=2^3 by rfl,← pow_add,Nat.sub_add_cancel (by unfold e; omega)]
+  have hh := tail_clock (2^e) (e-3) (by omega)
+  have hc := hE e (by unfold e; omega)
+  have := hit_step (show r≤2^e by omega)
+  dsimp only at hc
+  split <;> omega
+
+theorem tail_series (n m:ℕ) (h : ∀ b<m, 64*(b+1)*(b+2)*2^b*missed n (b+1)≤n) :
+    64*(m+1)*tailCost n m≤m*n := by
+  induction m with
+  | zero => simp [tailCost]
+  | succ m ih =>
+    have hi := ih (fun b hb => h _ (by omega))
+    have hh := h m (by omega)
+    rw [tailCost,sum_range_succ,← tailCost]
+    apply Nat.le_of_mul_le_mul_left _ (show 0<m+1 by omega)
+    nlinarith only [mul_le_left (m+2) hi,hh]
+
+theorem density_of_summable_misses (h : ∃ E, ∀ e≥E, let n := (2:ℕ)^e
+    capped n 1≤3*n ∧ ∀ b<e-3, 64*(b+1)*(b+2)*2^b*missed n (b+1)≤n) :
+    S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_tail_cost
+  refine ⟨E,fun e he => ?_⟩
+  obtain ⟨hc,hm⟩ := hE e he
+  have ht := tail_series _ _ hm
+  dsimp only
+  have : 64*tailCost (2^e) (e-3)≤2^e := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0<e-3+1 by omega)
+    nlinarith only [ht,Nat.zero_le (2^e)]
+  omega
 
 /-- All pairs read at successive phases are independent over a full word. -/
 theorem pair_trace_bijective (n:ℕ) :
@@ -7290,7 +7341,7 @@ theorem pair_trace_bijective (n:ℕ) :
     have ht : (Λ^[j] a.val)%4=(Λ^[j] b.val)%4 :=
       congrArg Fin.val (congrFun h ⟨j,hj⟩)
     rw [row_xor]
-    exact dvd_iff_mod_eq_zero.mp ((low_bits_eq 2 _ _).mpr ht)
+    exact dvd_mod.mp ((low_bits_eq 2 _ _).mpr ht)
   rw [low_bits_eq,pow_mul,show 2^2=4 by rfl,mod_eq_of_lt a.isLt,mod_eq_of_lt b.isLt] at hx
   exact Fin.ext hx
 
@@ -7366,5 +7417,182 @@ theorem probe_mass (e n:ℕ) (hn : 8*2^e<n) :
   rw [ha,hb',prod_const,prod_const,card_erase_of_mem h₁,card_sdiff_of_subset hh,card_range,
     card_insert_of_notMem h₀,hS,show 8+8*e-1=7+8*e by omega,show 8+8*e+1=9+8*e by omega]
   simp [A,mul_comm]
+
+/-- Read one bit at each power-of-two offset from the leading one. -/
+def phaseBits (b i:ℕ) (j : Fin b) : Fin 2 :=
+  ⟨leading (2^j.val+1) i%2,by omega⟩
+
+theorem phaseBits_dvd {b i j:ℕ} (hj : 2^b≤2*(F j+1)) (hji : j ≤ i)
+    (h : phaseBits b i=phaseBits b j) : 2^b ∣ i-j := by
+  induction b with
+  | zero => simp
+  | succ b ih =>
+    rw [pow_succ'] at hj
+    have hd := ih (by omega) (funext fun k => congrFun h k.castSucc)
+    have hw : ∀ a, j≤a → leading (2^b+1) a/2=leading (2^b) a := by
+      intro a ha
+      have := fastCount_mono ha
+      unfold leading
+      rw [show F a+2-2^b=F a+2-(2^b+1)+1 by omega,shiftRight_add,
+        shr_div _ 1,pow_one]
+    have hu : leading (2^b) i=leading (2^b) j := by
+      cases b with
+      | zero =>
+        have := leading_width (w:=1) (i:=i) (by decide) (by omega)
+        have := leading_width (w:=1) (i:=j) (by decide) (by omega)
+        simp only [pow_zero]; omega
+      | succ b => exact (leading_eq_iff (b:=b) (by rw [pow_succ']; have := Nat.two_pow_pos b; omega)
+          le_rfl (by omega) hji).mpr hd
+    have hl : leading (2^b+1) i%2=leading (2^b+1) j%2 :=
+      congrArg Fin.val (congrFun h ⟨b,by omega⟩)
+    apply (leading_eq_iff (Nat.lt_succ_self (2^b)) (by
+      rw [pow_succ']; have := Nat.two_pow_pos b; omega) (by omega) hji).mp
+    change leading (2^b+1) i=leading (2^b+1) j
+    have := hw i hji
+    have := hw j le_rfl
+    omega
+
+theorem phaseBits_bijective (b t:ℕ) (ht : 2^b≤2*(F t+1)) :
+    Bijective (fun i : Fin (2^b) => phaseBits b (t+i.val)) := by
+  apply (Fintype.bijective_iff_injective_and_card _).mpr
+  refine ⟨?_,by simp⟩
+  suffices ∀ i j : Fin (2^b), j ≤ i → phaseBits b (t+i.val)=phaseBits b (t+j.val) → i=j by
+    intro i j h
+    rcases le_total j i with h'|h'
+    · exact this _ _ h' h
+    · exact (this _ _ h' h.symm).symm
+  intro i j hji h
+  have := fastCount_mono (Nat.le_add_right t j.val)
+  have hd := phaseBits_dvd (by omega) (by omega) h
+  have := Nat.eq_zero_of_dvd_of_lt hd (by omega)
+  exact Fin.ext (by omega)
+
+theorem phaseBits_iff {b i j:ℕ} (hj : 2^b≤2*(F j+1)) (hji : j ≤ i) :
+    phaseBits b i=phaseBits b j ↔ 2^b ∣ i-j := by
+  refine ⟨phaseBits_dvd hj hji,fun h => ?_⟩
+  obtain ⟨a,ha⟩ := (phaseBits_bijective b i (by have := fastCount_mono hji; omega)).2
+    (phaseBits b j)
+  have hd := phaseBits_dvd hj (by omega) ha
+  rw [show i+a.val-j=i-j+a.val by omega,← Nat.dvd_add_iff_right h] at hd
+  simpa [Nat.eq_zero_of_dvd_of_lt hd a.isLt] using ha
+
+theorem phase_zero {i:ℕ} (hi : 89 ≤ i) : phaseBits 6 i=0 ↔ i%64=3 := by
+  have ha : phaseBits 6 131=0 := by funext j; fin_cases j <;> decide +kernel
+  have ht : 31≤F 89 := by decide +kernel
+  rw [← ha]
+  rcases le_total 131 i with h|h
+  · rw [phaseBits_iff (by have := fastCount_mono (by decide : 89≤131); omega) h]; omega
+  · rw [eq_comm,phaseBits_iff (by have := fastCount_mono hi; omega) h]; omega
+
+theorem weak_iff {a b:ℕ} (h : a%2^115=b%2^115) : σ 64 a<14 ↔ σ 64 b<14 := by
+  constructor <;> intro ha <;> by_contra! hb
+  · have := shorts_stable (n:=64) (.inr (by omega)) h.symm; omega
+  · have := shorts_stable (n:=64) (.inr (by omega)) h; omega
+
+theorem weak_sharp : σ 64 86=13 ∧ σ 64 (86+2^114)=14 := by decide +kernel
+
+/-- One 115-bit test at the chosen phase of each 64-block window. -/
+def weakWindows (n:ℕ) (z : Fin 6 → Fin 2) :=
+  ((range n).filter fun i => phaseBits 6 i=z ∧ σ 64 (β i%2^115)<14).card
+
+private lemma weak_mono {m n:ℕ} (h : m≤n) (z : Fin 6 → Fin 2) :
+    weakWindows m z≤weakWindows n z :=
+  card_le_card (filter_subset_filter _ (range_mono h))
+
+theorem phase_floor (t m:ℕ) (ht : 31≤F t) (z : Fin 6 → Fin 2) (hz : phaseBits 6 t=z) :
+    14*m≤F (t+64*m)+14*weakWindows (t+64*m) z := by
+  have hp (j:ℕ) : phaseBits 6 (t+64*j)=z := by
+    rw [← hz,phaseBits_iff (by omega) (by omega)]
+    omega
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [Nat.mul_succ 64,← add_assoc]
+    let i := t+64*m
+    have hh := shorts_from_71 64 i
+    have hl := weak_mono (show i ≤ i+64 by omega) z
+    by_cases h : σ 64 (β i%2^115)<14
+    · have hs : weakWindows (i+1) z=weakWindows i z+1 := by
+        have he : phaseBits 6 i=z := hp m
+        unfold weakWindows
+        rw [range_add_one,filter_insert,ite_eq_left (And.intro he h),card_insert_of_notMem (by simp)]
+      have := weak_mono (show i+1 ≤ i+64 by omega) z
+      unfold i at *; omega
+    · rw [weak_iff (a:=β i%2^115) (b:=β i) (mod_mod ..)] at h
+      unfold i at *; omega
+
+/-- At each large scale one phase suffices. Its choice may vary with e. -/
+theorem density_of_one_phase
+    (h : ∃ E, ∀ e≥E, ∃ z, 768*weakWindows (2^e) z≤2^e) : S0102 := by
+  obtain ⟨E,hE⟩ := h
+  apply density_of_fastCount_margin_three
+  refine ⟨2^E+200000,fun i hi => ?_⟩
+  have := Nat.two_pow_pos E
+  let e := log 2 i+1
+  have he : E≤log 2 i := (le_log_iff_pow_le (by decide) (by omega)).mpr (by omega)
+  have hs : i<2^e := lt_pow_log (by decide) i
+  have hu : 2^e≤2*i := by
+    unfold e; rw [pow_succ']; exact mul_le_left _ (pow_log_le_self _ (by omega))
+  obtain ⟨z,hz⟩ := hE e (by unfold e; omega)
+  have ht : 31≤F 89 := by decide +kernel
+  obtain ⟨a,ha⟩ := (phaseBits_bijective 6 89 (by omega)).2 z
+  let t := 89+a.val
+  let m := (i-t)/64
+  have h₁ : t+64*m ≤ i := by unfold m t; omega
+  have h₂ := phase_floor t m (ht.trans (fastCount_mono (Nat.le_add_right ..))) z ha
+  have := fastCount_mono h₁
+  have := weak_mono (h₁.trans hs.le) z
+  unfold m t at *
+  omega
+
+/-- Indicator for the two-state counting recurrence. -/
+private def few (n k v:ℕ) := if σ n v<k then 1 else 0
+
+private def counts : ℕ → ℕ → ℕ × ℕ
+  | 0,k => (if k=0 then 0 else 1,if k=0 then 0 else 1)
+  | n+1,k =>
+    let a := counts n (k-1)
+    let b := counts n k
+    (2*(a.1+a.2),b.1+3*b.2)
+
+private lemma counts_eq (n k:ℕ) :
+    blockSum n 0 (few n k)=(counts n k).1 ∧
+    ∀ d, 0<d → d<4 → blockSum n d (few n k)=(counts n k).2 := by
+  have h (n k a b:ℕ) (hm : a%2^(2*n)=b%2^(2*n)) : few n k a=few n k b := by
+    unfold few; rw [shorts_mod le_rfl hm]
+  induction n generalizing k with
+  | zero => cases k <;> simp [counts,blockSum,cubeSum,few,digitShorts]
+  | succ n ih =>
+    constructor
+    · have he (a:ℕ) : few (n+1) k (4*a+0)=few n (k-1) (δ (4*a+0)) := by
+        simp only [few,digitShorts,Nat.mul_mod_right,add_zero,↓reduceIte]
+        split_ifs <;> omega
+      rw [counts,← (ih (k-1)).1,← (ih (k-1)).2 2 (by decide) (by decide),
+        ← sum_step_zero _ _ (h n (k-1))]
+      unfold blockSum; simp_rw [he]
+    · intro d hd hf
+      have he (a:ℕ) : few (n+1) k (4*a+d)=few n k (δ (4*a+d)) := by
+        simp only [few,digitShorts,ite_eq_right (by omega : (4*a+d)%4≠0),zero_add]
+      have hi := (ih k).2
+      trans blockSum (n+1) d (fun v => few n k (δ v))
+      · unfold blockSum; simp_rw [he]
+      rw [sum_step_nonzero n d hd hf _ (h n k),(ih k).1,hi 1 (by decide) (by decide),
+        hi 2 (by decide) (by decide),hi 3 (by decide) (by decide),counts]
+      dsimp only; omega
+
+theorem weak_window_mass :
+    ((range (2^115)).filter fun v => σ 64 v<14).card=2092611599256123509713851299723973 := by
+  have hm := cube_blocks 64 (few 64 14) (fun a b h => by unfold few; rw [shorts_mod le_rfl h])
+  obtain ⟨ha,hb⟩ := counts_eq 64 14
+  rw [ha,hb 1 (by decide) (by decide),hb 2 (by decide) (by decide),hb 3 (by decide) (by decide),
+    show counts 64 14=(10174208045597360558350422639575334912,19465496279609098202651018916593270784)
+      by decide +kernel] at hm
+  rw [card_eq_sum_ones,sum_filter]
+  change cubeSum 115 (few 64 14)=_
+  have hs := cube_scale 115 13 (few 64 14) (fun a b h => by simp only [few,weak_iff h])
+  change cubeSum (2*64) (few 64 14)=_ at hs
+  rw [hs] at hm
+  dsimp only at hm
+  omega
 
 end Collatz.P.S0102Aux
